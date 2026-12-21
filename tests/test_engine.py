@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import psycopg
 
 from ro_cano import app
-from ro_cano.engine import Bot, Decision, Wallet, demo, load, replay
+from ro_cano.engine import Bot, Candle, Decision, Wallet, demo, load, replay
 
 
 class Engine(unittest.TestCase):
@@ -63,6 +63,9 @@ class Engine(unittest.TestCase):
             from pathlib import Path
 
             db.execute(Path("deploy/schema.sql").read_text())
+            for _ in range(2):
+                db.execute(Path("deploy/migrations/004.sql").read_text())
+            app.require_schema(db)
             t = 1800000000
             app.ingest(db, t)
             app.ingest(db, t)
@@ -72,6 +75,9 @@ class Engine(unittest.TestCase):
             self.assertEqual(
                 db.execute("select count(*) from decisions").fetchone()[0], 1
             )
+            self.assertEqual(
+                db.execute("select state from paper_orders").fetchone()[0], "pending"
+            )
             app.execute(db)
             self.assertFalse(
                 db.execute("select processed from decisions").fetchone()[0]
@@ -80,6 +86,16 @@ class Engine(unittest.TestCase):
             app.execute(db)
             app.execute(db)
             self.assertEqual(app.session(db, "example", "a"), s)
+            order = db.execute(
+                "select state,amount,price,fee from paper_orders"
+            ).fetchone()
+            self.assertEqual(order[0], "filled")
+            self.assertGreater(order[1], 0)
+            self.assertGreater(order[2], 0)
+            self.assertGreater(order[3], 0)
+            self.assertEqual(
+                db.execute("select count(*) from paper_orders").fetchone()[0], 1
+            )
             self.assertEqual(
                 db.execute("select wallet from status").fetchone()[0]["cash"], 500
             )
@@ -97,11 +113,33 @@ class Engine(unittest.TestCase):
             self.assertEqual(
                 db.execute("select wallet from status").fetchone()[0]["cash"], 1000
             )
+            self.assertEqual(
+                db.execute(
+                    "select state from paper_orders where session_id=%s", (sid,)
+                ).fetchone()[0],
+                "expired",
+            )
+            app.ingest(db, t + 180)
+            app.run(db, sid, lambda b: b.buy(), t + 180)
+            app.set_pause(db, "example", True)
+            app.execute(db, t + 240)
+            self.assertEqual(
+                db.execute(
+                    "select state from paper_orders where session_id=%s and decision_t=%s",
+                    (sid, t + 180),
+                ).fetchone()[0],
+                "cancelled",
+            )
+            self.assertEqual(
+                db.execute("select pause_reason from status").fetchone()[0], "manual"
+            )
+            app.set_pause(db, "example", False)
+            self.assertFalse(db.execute("select paused from status").fetchone()[0])
             original = db.execute("select count(*) from candles").fetchone()[0]
 
             def invalid_rows():
                 for minute in range(1001):
-                    yield demo(t + 120 + 60 * minute)
+                    yield demo(t + 240 + 60 * minute)
                 raise ValueError("bad input")
 
             with self.assertRaises(ValueError):
@@ -110,3 +148,22 @@ class Engine(unittest.TestCase):
                 db.execute("select count(*) from candles").fetchone()[0], original
             )
             self.assertEqual(app.insert_candles(db, [demo(t)]), 0)
+            app.ingest(db, t + 240)
+            app.run(db, sid, lambda b: b.buy(100), t + 240)
+            app.insert_candles(db, [Candle(t + 300, 80000, 80000, 40000, 40000, 1)])
+            app.execute(db, t + 300)
+            paused, reason, stored = db.execute(
+                "select paused,pause_reason,risk from status"
+            ).fetchone()
+            self.assertTrue(paused)
+            self.assertIn(reason, ("drawdown_limit", "daily_loss_limit"))
+            self.assertGreater(stored["peak"], stored["last_equity"])
+            self.assertEqual(
+                db.execute(
+                    "select state from paper_orders where session_id=%s and decision_t=%s",
+                    (sid, t + 240),
+                ).fetchone()[0],
+                "filled",
+            )
+            with self.assertRaises(SystemExit):
+                app.set_pause(db, "example", False)

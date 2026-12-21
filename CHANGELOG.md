@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0 · 2026-12-21
+
+- Additive schema migration and persistent paper order lifecycle/fill ledger.
+- Shared paper and replay risk limits for drawdown, daily loss, minimum
+  portfolio value and buy size. Persisted pause reasons and acknowledged resume.
+- Grafana order ledger and runner readiness checks.
+- Configurable scheduled paper strategy updates and isolated framework
+  candidate preflight. Framework activation remains manual.
+- Eighteen tests passed, including migrated PostgreSQL integration, duplicate
+  settlement, expired and cancelled orders, risk pauses and mocked updater validation.
+- Docker deployment, updater container smoke tests and private exchange
+  connectivity remain unverified. No live trading.
+
 ## 0.3.0 · 2026-12-21
 
 - Deployment follow-up: use the official Alpine-based Grafana image at the same

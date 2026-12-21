@@ -9,6 +9,7 @@ from statistics import fmean, pstdev
 from types import SimpleNamespace
 
 from .paper import PaperPolicy
+from .risk import RiskPolicy, RiskState, liquidation_value
 
 
 @dataclass(frozen=True)
@@ -292,6 +293,7 @@ def replay(
     slippage_bps=0,
     minimum_order_value=0,
     minimum_value=0,
+    risk_policy=None,
 ):
     """Replay closed bars; decisions use data through the previous close."""
     if not isinstance(lookback, int) or lookback < 180:
@@ -304,6 +306,10 @@ def replay(
         raise ValueError("History gap / Dati mancanti")
     policy = PaperPolicy(fee, slippage_bps, minimum_order_value)
     w = Wallet(capital)
+    risk = risk_policy or RiskPolicy(minimum_value)
+    rs = RiskState()
+    pause_reason = None
+    rejected = 0
     count = buys = sells = wins = losses = 0
     gross_profit = gross_loss = 0.0
     peak = capital
@@ -313,7 +319,12 @@ def replay(
     for i in range(lookback, len(bars)):
         if not paused:
             d, _ = decide(fn, Window(bars, i - lookback, i), w, fee, slippage_bps)
-            fill = policy.execute(w, d, bars[i].open)
+            pause_reason = risk.mark(
+                rs, liquidation_value(w, bars[i].open, policy), bars[i - 1].t
+            )
+            reason = pause_reason or risk.reject_buy(d, w, fee)
+            fill = None if reason else policy.execute(w, d, bars[i].open)
+            rejected += d.side != "hold" and fill is None
             if fill:
                 count += 1
                 if fill.side == "buy":
@@ -325,12 +336,12 @@ def replay(
                     gross_profit += max(fill.realized, 0)
                     gross_loss += max(-fill.realized, 0)
         equity = w.cash + w.units * bars[i].close
-        paused = (
-            paused
-            or w.cash
-            + w.units * policy.adjusted_price(bars[i].close, "sell") * (1 - fee)
-            < minimum_value
-        )
+        if not paused:
+            close_reason = risk.mark(
+                rs, liquidation_value(w, bars[i].close, policy), bars[i].t
+            )
+            pause_reason = pause_reason or close_reason
+            paused = bool(pause_reason)
         exposure += w.units > 0
         peak = max(peak, equity)
         drawdown = max(drawdown, 1 - equity / peak)
@@ -353,6 +364,12 @@ def replay(
         profit_factor=round(gross_profit / gross_loss, 4) if gross_loss else None,
         exposure_pct=round(100 * exposure / (len(bars) - lookback), 2),
         paused=paused,
+        pause_reason=pause_reason,
+        rejected_orders=rejected,
+        max_drawdown_pct=risk.max_drawdown_pct,
+        max_daily_loss_pct=risk.max_daily_loss_pct,
+        max_buy_percentage=risk.max_buy_percentage,
+        max_buy_value=risk.max_buy_value,
         drawdown_pct=round(100 * drawdown, 2),
         buy_hold=round(baseline, 2),
         capital=capital,

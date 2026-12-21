@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Called by bin/update while it holds the update lock.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+sha=${1:?candidate commit}
+upstream=${2:?trusted upstream commit}
+[[ $sha =~ ^[0-9a-f]{40}$ && $upstream =~ ^[0-9a-f]{40}$ ]]
+git merge-base --is-ancestor "$sha" "$upstream"
+git merge-base --is-ancestor HEAD "$sha"
+stage=$(mktemp -d)
+image="ro-cano-preflight:$sha"
+trap 'rm -rf "$stage"; docker image rm "$image" >/dev/null 2>&1 || true' EXIT
+chmod 755 "$stage"
+git archive "$sha" | tar -xf - -C "$stage"
+if find "$stage" -type l | grep -q .; then echo 'Framework symlinks require manual review'; exit 1; fi
+[[ -z $(git -C algo status --porcelain) ]]
+[[ "$(git -C algo rev-parse 'HEAD^{tree}')" == "$(cat "$stage/algorithms.lock")" ]] || {
+    if [[ ${RO_CANO_ALLOW_COMPATIBLE_ALGOS:-false} != true ]]; then
+        echo 'Candidate pins a different strategy tree. Use RO_CANO_ALLOW_COMPATIBLE_ALGOS=true for an intentionally reviewed pair.'
+        exit 1
+    fi
+    echo 'Testing intentional framework/strategy combination.' 
+}
+# Preserve operator configuration if the candidate did not modify the template.
+if ! git diff --quiet -- etc/ro-cano.toml; then
+    git diff --quiet HEAD "$sha" -- etc/ro-cano.toml || {
+        echo 'Candidate changes locally modified configuration. Review manually.'
+        exit 1
+    }
+    cp etc/ro-cano.toml "$stage/etc/ro-cano.toml"
+fi
+mkdir "$stage/algo"
+git -C algo archive HEAD | tar -xf - -C "$stage/algo"
+if find "$stage/algo" -type l | grep -q .; then echo 'Algorithm symlinks require manual review'; exit 1; fi
+# Use a dummy environment for Compose validation. Never pass production secrets
+# to unstarted candidate code. Candidate Dockerfiles must come from trusted Git.
+printf '%s\n' DB_PASSWORD=check WORKER_PASSWORD=check READER_PASSWORD=check GRAFANA_PASSWORD=check > "$stage/.env"
+docker compose --project-directory "$stage" --env-file "$stage/.env" -f "$stage/compose.yaml" config -q
+docker build -t "$image" "$stage"
+sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$stage/algo:/app/algo:ro" -v "$stage/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro")
+"${sandbox[@]}" --entrypoint ruff "$image" check algo ro_cano tests
+timeout 90 "${sandbox[@]}" --entrypoint python "$image" -m unittest discover -s tests
+name=$(docker compose exec -T runner python -c 'print(open("/proc/1/cmdline","rb").read().split(b"\0")[-2].decode())')
+[[ $name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+timeout 90 "${sandbox[@]}" "$image" check "$name"
+echo "Framework candidate $sha passed isolated preflight. Existing checkout and services unchanged."
+echo "Review database migrations and use git pull --ff-only followed by ./bin/setup to activate."

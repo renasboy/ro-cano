@@ -27,7 +27,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select id, market, strategy, paused, side, round(equity::numeric,2) as equity, round((wallet->>'fees_paid')::numeric,2) as fees, round((wallet->>'realized_profit')::numeric,2) as realized_profit, reason, left(revision,10) as revision from status",
+          "rawSql": "select id, market, strategy, paused, pause_reason, side, round(equity::numeric,2) as equity, round((wallet->>'fees_paid')::numeric,2) as fees, round((wallet->>'realized_profit')::numeric,2) as realized_profit, reason, left(revision,10) as revision from status",
           "format": "table",
           "datasource": {
             "type": "postgres",
@@ -217,6 +217,33 @@
           "refId": "A",
           "rawQuery": true,
           "rawSql": "select market, count(*) as candles, to_timestamp(min(t)) as first_close, to_timestamp(max(t)) as last_close, extract(epoch from now())::bigint-max(t) as age_seconds, (max(t)-min(t))/60+1-count(*) as missing_minutes from candles group by market order by market",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Paper order ledger",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(p.decision_t) as decision_time,s.strategy,s.market,p.side,p.state,p.reason,to_timestamp(p.execution_t) as execution_time,p.price,p.amount,p.notional,p.fee,p.realized from paper_orders p join sessions s on s.id=p.session_id order by p.decision_t desc limit 100",
           "format": "table",
           "datasource": {
             "type": "postgres",

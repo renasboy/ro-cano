@@ -12,12 +12,26 @@ for dir in . algo; do
   git -C "$dir" fetch --no-tags origin main
   echo "$dir running checkout $(git -C "$dir" rev-parse HEAD), candidate $(git -C "$dir" rev-parse FETCH_HEAD)"
   git -C "$dir" diff --stat HEAD FETCH_HEAD
+  if [[ $dir == . ]]; then framework_candidate=$(git rev-parse FETCH_HEAD); fi
 done
-if [[ ${1:---check} == --check ]]; then exit 0; fi
-[[ $1 == --paper && $2 =~ ^[0-9a-f]{40}$ ]]
+case "${1:---check}" in
+  --check) exit 0 ;;
+  --auto)
+    if [[ ${RO_CANO_AUTO_PAPER:-false} != true ]]; then exit 0; fi
+    if [[ "$framework_candidate" != "$(git rev-parse HEAD)" ]]; then
+      echo "Framework update available; run --framework-check and review before applying."
+    fi
+    set -- --paper "$(git -C algo rev-parse FETCH_HEAD)" ;;
+  --framework-check)
+    exec ./bin/framework-check "${2:-$framework_candidate}" "$framework_candidate" ;;
+esac
+[[ $1 == --paper && ${2:-} =~ ^[0-9a-f]{40}$ ]]
 old=$(git -C algo rev-parse HEAD)
 [[ "$old" != "$2" ]] || exit 0
 [[ -z $(git -C algo status --porcelain) ]]
+if [[ ${RO_CANO_AUTO_PAPER:-false} == true ]]; then
+  git -C algo merge-base --is-ancestor "$old" "$2"
+fi
 git -C algo merge-base --is-ancestor "$2" FETCH_HEAD
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -32,8 +46,8 @@ sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-op
 timeout 90 "${sandbox[@]}" "$image" check "$name"
 timeout 90 "${sandbox[@]}" --entrypoint python "$image" -m unittest discover -s tests
 git -C algo switch --detach "$2"
-if git -C algo diff --quiet "$old" "$2" -- "$name.py" API_VERSION; then exit 0; fi
-if ! docker compose up --force-recreate -d --no-deps --no-build --wait runner ||
+if git -C algo diff --quiet "$old" "$2" -- "*.py" API_VERSION; then exit 0; fi
+if ! docker compose up --force-recreate -d --no-deps --no-build --wait --wait-timeout 90 runner ||
    ! sleep 5 || ! docker compose exec -T runner python -c 'from ro_cano.app import *; import sys; name=sys.argv[1]; db=psycopg.connect(""); sys.exit(0 if db.execute("select 1 from status where strategy=%s and revision=%s and market=%s",(name,revision(name),market)).fetchone() else 1)' "$name"; then
   git -C algo switch --detach "$old"
   docker compose up -d --force-recreate --no-deps --no-build runner

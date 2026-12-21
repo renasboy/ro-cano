@@ -7,7 +7,11 @@ if [ ! -e algo ]; then
   git clone "$src" algo
 fi
 if [ "$(git -C algo rev-parse HEAD^{tree})" != "$(cat algorithms.lock)" ]; then
-  echo "Review strategy tree before starting. Expected $(cat algorithms.lock)"; exit 1
+  if [ "${RO_CANO_ALLOW_COMPATIBLE_ALGOS:-false}" != true ]; then
+    echo "Review strategy tree before starting. Expected $(cat algorithms.lock)."
+    echo "For intentional paper updates, set RO_CANO_ALLOW_COMPATIBLE_ALGOS=true after review."; exit 1
+  fi
+  echo "Validating intentionally selected strategy tree."
 fi
 if [ ! -e .env ]; then
   (umask 077
@@ -25,5 +29,7 @@ docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" \
   --entrypoint python "$image" -m unittest discover -s tests
-docker compose up -d --wait --no-build
+docker compose up -d --wait --wait-timeout 120 --no-build db
+./bin/migrate
+docker compose up -d --wait --wait-timeout 180 --no-build
 echo 'Grafana: http://localhost:3300/grafana/ (admin, GRAFANA_PASSWORD in .env)'

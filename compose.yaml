@@ -1,6 +1,6 @@
 name: ro-cano
 x-app: &app
-  image: ro-cano:0.3.0
+  image: ro-cano:0.4.0
   build: .
   restart: unless-stopped
   depends_on:
@@ -48,6 +48,15 @@ services:
   runner:
     <<: *app
     command: [runner, "${STRATEGY:-my_first_algo}"]
+    environment:
+      <<: *pg
+      STRATEGY: ${STRATEGY:-my_first_algo}
+    healthcheck:
+      test: ["CMD", "python", "-m", "ro_cano.health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
   executor:
     <<: *app
     command: [executor]

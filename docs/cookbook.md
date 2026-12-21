@@ -73,3 +73,11 @@ you override the parameters for the replay.
 Additional helper fields are bot.slippage_bps, bot.fees_paid and
 bot.realized_profit. The estimated break-even, position profit and percentage
 now account for both sale fee and slippage. No private exchange keys are used.
+
+## Risk limits (0.4)
+
+The executor can reject a buy that exceeds configured buy limits or suspend
+the paper session when the drawdown, daily loss or minimum portfolio value
+threshold is reached. The order ledger records why a request was rejected or
+expired. Backtests use the same risk policy. A risk pause does not sell an
+existing holding; it prevents new fills until acknowledged by an operator.

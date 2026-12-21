@@ -38,3 +38,16 @@
 11. Implement a decimal, offline spot limit-order planning and reconciliation
     contract. Do not wire private APIs until durable order intents and
     exchange-specific tests are ready.
+
+## 0.4.0
+
+12. Keep paper order intents and fills in PostgreSQL with the wallet update
+    and decision settlement in one transaction. Add schema migrations before
+    startup using the database admin connection; runtime workers do not own
+    the schema. Do not fabricate old fill details.
+13. Persist risk state and pause reasons by session. Risk checks use estimated
+    liquidation equity and conservative UTC-day baselines. Only the operator
+    can acknowledge a risk pause. Never liquidate automatically.
+14. Automatically activate only validated trusted paper strategies when
+    configured. Test framework candidates in a separate archive and image.
+    Keep framework/schema activation under explicit operator review for preview.

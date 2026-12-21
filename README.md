@@ -1,4 +1,4 @@
-# Ro Cano · v0.3.0
+# Ro Cano · v0.4.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Edit a single Python
 function, replay a period and inspect decisions in Grafana. No private exchange
@@ -29,13 +29,13 @@ Open http://localhost:3300/grafana/ with admin and the value printed by
 (`ssh -L 3300:127.0.0.1:3300 user@server`). Do not share .env. Keep a backup.
 For the existing HTTPS site follow [operations](docs/operations.md).
 
-## Upgrade from 0.1.0 or 0.2.0
+## Upgrade from 0.1.0–0.3.0
 
 Review local changes first. If you installed the previous PostgreSQL Debian
 image, use the [clean reinstall instructions](docs/operations.md#clean-reinstall-from-the-previous-debian-database-image)
 for the disposable preview. Otherwise normal upgrades preserve the named volumes.
 The new helper revision starts a fresh paper session and retains prior sessions.
-There is no database schema change.
+Setup applies additive schema migration 004 before starting the updated services.
 
 ```sh
 git pull --ff-only
@@ -44,9 +44,9 @@ git pull --ff-only
 ./bin/ro-cano status
 ```
 
-algorithms.lock pins the companion Git tree. Setup refuses a different
-tree; if you deliberately deployed other strategies, follow the operator
-update instructions. Use docker compose up -d for ordinary restarts.
+algorithms.lock pins the initial strategy tree. For a deliberately reviewed paper
+strategy update, use RO_CANO_ALLOW_COMPATIBLE_ALGOS=true ./bin/setup to
+validate the selected pair. Use docker compose up -d for ordinary restarts.
 
 ## Guides
 

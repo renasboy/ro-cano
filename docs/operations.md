@@ -215,22 +215,96 @@ inside the matching server block and check with nginx -t before reload.
 The root path is untouched. Database has no published port. Management stays
 on the CLI over SSH. No web management endpoint is installed.
 
+## Paper order ledger and risk controls
+
+Setup applies deploy/migrations/004.sql using the database administrator
+inside the database container, then starts the application. This migration
+adds the order ledger, risk state and schema version without deleting data.
+Old completed decisions do not acquire invented historic fill information.
+PostgreSQL and Grafana volumes remain intact for ordinary upgrades.
+
+```sh
+./bin/ro-cano orders
+./bin/ro-cano status
+```
+
+Each buy/sell decision creates a durable pending paper order. The executor locks
+its session, settles the order and wallet in one transaction, and records the
+fill price, amount, fee and realized profit. Missed minutes expire. A pause or
+session archive cancels pending intents. Holds do not create orders. Grafana
+shows order states and the pause reason.
+
+Copy desired keys from etc/risk.example.toml to etc/ro-cano.toml. The default
+paper risk thresholds are 30% peak liquidation-value drawdown, 5% UTC daily
+loss, 100% maximum buy percentage, and no separate maximum buy notional.
+minimum_value also pauses depleted portfolios. Buy limits reject an oversized
+request and keep sell requests eligible. A drawdown or daily loss breach
+pauses all new trades in that paper session, including sells. It does not
+liquidate existing holdings. Risk marks use estimated liquidation value,
+including sale fees and slippage, at execution open and observed candle
+closes. The daily baseline is the previous observed equity at a UTC day
+boundary. Missing candles are never synthesized. The simulated wallet may
+continue losing value after a pause.
+
+Telegram optionally alerts on a risk pause. The reason is persisted even
+when sending fails. A manual pause cancels pending paper orders immediately.
+A manually paused strategy may be resumed normally. A risk pause needs
+explicit acknowledgement and fresh market data:
+
+```sh
+./bin/ro-cano resume my_first_algo --ack-risk
+```
+
+This resets the loss baseline to the current estimated equity, with holdings
+preserved. An exhausted wallet below minimum_value cannot resume. Backtests
+apply the same risk rules without an automatic resume. Risk thresholds are
+included in each new report.
+
 ## Updates
 
-From a GitHub installation, run `./bin/update --check`. The timer only
-fetches and compares. Review both diffs and choose a trusted 40-character strategy
-commit from origin/main. Run `./bin/update --paper COMMIT` with a running runner.
+From a GitHub installation, run `./bin/update --check` to fetch and compare
+both repositories. To validate a trusted paper strategy commit and apply it:
+
+```sh
+./bin/update --paper COMMIT
+```
+
 A clean algo checkout is required. The script tests an isolated archive without
 network or database credentials, lints the installed framework and candidate,
-then recreates the runner only if its file or helper contract changed.
-Logs append to update.log or RO_CANO_LOG. Set host logrotate for that file.
-A failed preflight keeps the checkout. Failed session registration triggers a
-file rollback. Inspect wallets afterward because a new session may exist.
-For manual rollback repeat with a prior reachable SHA. Keep both example files
-for smoke tests. Do not run simultaneous local edits. Framework upgrades require
-manual review and rebuild via git pull and ./bin/setup with the pinned
-strategy tree. A new framework revision starts a fresh paper session. The script does not install framework changes.
-The environment trusts installed Python code. Validation is no security audit.
+then recreates the runner if Python source or the helper contract changed.
+The runner readiness check validates its registered strategy revision even
+when historical data is still warming up. Logs append to update.log or
+RO_CANO_LOG. Set host logrotate for that file.
+
+The scheduled job uses `./bin/update --auto`. Default behavior is check-only.
+To opt in to validated automatic paper updates, copy etc/updater.env.example
+to /etc/ro-cano/updater.env and set RO_CANO_AUTO_PAPER=true. Adjust the log
+path for your installation. Only fast-forward paper revisions from origin/main
+are then eligible. Candidate tests and readiness checks must pass. If validation
+fails, the active strategy files are unchanged. If activation fails, the script
+switches files back and restarts the previous runner. Review wallet sessions
+after activation failure because a candidate session can already have been
+created. For manual strategy rollback use a prior reachable SHA with automatic
+mode disabled. This is paper only.
+
+Framework preflight is available separately:
+
+```sh
+./bin/update --framework-check
+```
+
+It creates a temporary Git archive, builds a uniquely tagged candidate image,
+validates Compose and runs isolated lint, unit tests and selected-strategy replay.
+It never changes the running checkout or deployment. The local operator
+configuration is included when the template has not changed. The default
+paired strategy tree must match; explicitly set
+RO_CANO_ALLOW_COMPATIBLE_ALGOS=true to validate a reviewed alternative tree.
+Preflight does not run database integration or apply migrations. Framework
+activation requires manual review and `git pull --ff-only` then `./bin/setup`.
+This restriction keeps schema migrations and infrastructure changes under
+operator control while the project is in preview. An unchanged Git tree
+does not imply a deployed container is current. No automatic live promotion.
+Validation is not a security audit. Run only trusted Git code.
 
 ## Timers
 

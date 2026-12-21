@@ -5,4 +5,5 @@ After=docker.service
 Type=oneshot
 User=rocano
 WorkingDirectory=/opt/ro-cano
+EnvironmentFile=-/etc/ro-cano/updater.env
 ExecStart=/opt/ro-cano/bin/maintenance %i

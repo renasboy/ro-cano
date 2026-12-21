@@ -1,0 +1,5 @@
+# Optional keys to copy to ro-cano.toml. Applies to paper and historical simulation.
+max_drawdown_pct = 30
+max_daily_loss_pct = 5
+max_buy_percentage = 100
+# max_buy_value = 500.0

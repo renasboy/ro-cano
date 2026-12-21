@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+# The operator's Docker access is the migration authority. App containers
+# never receive postgres admin credentials. No destructive migration here.
+{
+  cat deploy/migrations/004.sql
+  printf '%s\n' 'GRANT SELECT, INSERT, UPDATE, DELETE ON paper_orders TO worker;' \
+    'GRANT SELECT ON paper_orders, schema_versions TO observer;' \
+    'GRANT SELECT ON schema_versions TO worker;'
+} | docker compose exec -T db psql -X -v ON_ERROR_STOP=1 --single-transaction -U postgres -d ro_cano

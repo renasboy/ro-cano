@@ -84,3 +84,13 @@ ordini o esecuzioni parziali.
 bot.slippage_bps indica lo slippage simulato, bot.fees_paid le commissioni
 accumulate e bot.realized_profit il profitto realizzato. Il prezzo di pareggio
 e il profitto della posizione includono commissione e slippage della vendita.
+
+## Limiti di rischio (0.4)
+
+Il sistema controlla il valore stimato della posizione e della liquidità,
+inclusi i costi della vendita. Se supera la perdita massima configurata,
+sospende la strategia. La posizione rimane aperta. Il registro ordini in
+Grafana mostra le operazioni simulate, quelle rifiutate e quelle scadute.
+Il backtest usa gli stessi limiti. Una sospensione per rischio richiede
+l'intervento dell'amministratore. Non inserire mai le credenziali reali
+nella strategia.
