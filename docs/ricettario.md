@@ -53,3 +53,18 @@ sell() vende il 100% delle unità possedute. Usa percentage tra 0 escluso e
 
 Per usare bot.week.mean servono 10080 minuti consecutivi. Vedi
 algo/boring_but_safe.py per un esempio. Il nome non garantisce sicurezza.
+
+## Altre formule nella versione 0.2
+
+| Formula | Significato |
+|---|---|
+| bot.wilder_rsi(14) | RSI con media di Wilder sullo storico disponibile; bot.rsi conserva la formula semplice |
+| bot.vwap(60) | Prezzo tipico medio ponderato per volume, approssimato dalle candele; errore se il volume totale è zero |
+| bot.obv(60) | Somma del volume con segno su 60 variazioni, partendo da zero |
+| bot.highest(hours=4), bot.lowest(hours=4), bot.average(hours=4) | Massimo, minimo e media delle chiusure |
+| bot.change_percentage(hours=4) | Variazione percentuale rispetto a quattro ore fa |
+| bot.month.mean | Media di 30 giorni (servono 43200 minuti) |
+| bot.fee | Commissione proporzionale simulata |
+| bot.profit_percentage, bot.unrealized_profit | Rendimento e profitto stimati sulla posizione corrente al netto della commissione di vendita |
+
+Il calcolo usa solo candele già chiuse.

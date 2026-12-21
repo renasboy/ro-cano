@@ -17,3 +17,12 @@
 6. Keep the familiar non-developer workflow. A new source/config/engine hash
    starts a fresh paper wallet and retains previous sessions. Never carry this
    reset rule over to live holdings.
+
+## 0.2.0
+
+7. Keep the public exchange adapter independent of the strategy helper. Use
+   immutable closed-minute data with explicit source/symbol, strict timestamp
+   validation and atomic history import. Retain the simple RSI API and expose
+   Wilder RSI explicitly to avoid changing existing strategy signals.
+8. Expire stale pending decisions in the paper executor. Include framework
+   code in the session revision so execution changes are visible in Grafana.

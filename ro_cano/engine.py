@@ -96,6 +96,13 @@ class Bot:
         self.price = p[-1]
         self.last_action = wallet.last_action
         self.last_trade_price = wallet.last_trade_price
+        self.fee = fee
+        self.profit_percentage = (
+            (self.price * (1 - fee) / (wallet.cost / wallet.units) - 1) * 100
+            if wallet.units
+            else 0
+        )
+        self.unrealized_profit = wallet.units * self.price * (1 - fee) - wallet.cost
         self.balance = SimpleNamespace(
             base=wallet.units,
             quote=wallet.cash,
@@ -141,6 +148,50 @@ class Bot:
         changes = [b - a for a, b in zip(s, s[1:])]
         total = sum(map(abs, changes))
         return 100 * sum(max(0, x) for x in changes) / total if total else 50
+
+    def wilder_rsi(self, n=14):
+        """Wilder smoothing, seeded at the beginning of the available history."""
+        if not isinstance(n, int) or not 1 <= n < len(self.p):
+            raise ValueError("Insufficient history / Dati insufficienti")
+        changes = [b - a for a, b in zip(self.p, self.p[1:])]
+        gain = fmean(max(v, 0) for v in changes[:n])
+        loss = fmean(max(-v, 0) for v in changes[:n])
+        for v in changes[n:]:
+            gain = (gain * (n - 1) + max(v, 0)) / n
+            loss = (loss * (n - 1) + max(-v, 0)) / n
+        return 100 * gain / (gain + loss) if gain + loss else 50
+
+    def highest(self, minutes=0, hours=0, days=0):
+        return max(self.window(minutes + 60 * hours + 1440 * days))
+
+    def lowest(self, minutes=0, hours=0, days=0):
+        return min(self.window(minutes + 60 * hours + 1440 * days))
+
+    def average(self, minutes=0, hours=0, days=0):
+        return fmean(self.window(minutes + 60 * hours + 1440 * days))
+
+    def change_percentage(self, minutes=0, hours=0, days=0):
+        return (self.price / self.price_ago(minutes, hours, days) - 1) * 100
+
+    def vwap(self, n=60):
+        self.window(n)
+        bars = self.bars[-n:]
+        volume = sum(b.volume for b in bars)
+        if volume <= 0:
+            raise ValueError("Volume unavailable / Volume non disponibile")
+        return sum((b.high + b.low + b.close) / 3 * b.volume for b in bars) / volume
+
+    def obv(self, n=60):
+        self.window(n + 1)
+        bars = self.bars[-(n + 1) :]
+        return sum(
+            b.volume * ((b.close > a.close) - (b.close < a.close))
+            for a, b in zip(bars, bars[1:])
+        )
+
+    @property
+    def month(self):
+        return self.stats(43200)
 
     def sma(self, n):
         return fmean(self.window(n))
@@ -203,13 +254,15 @@ def decide(fn, bars, wallet, fee):
 
 
 def replay(fn, bars, capital, fee, lookback=180):
+    if not isinstance(lookback, int) or lookback < 180:
+        raise ValueError("Lookback must be at least 180 minutes")
+    if any(b.t - a.t != 60 for a, b in zip(bars, bars[1:])):
+        raise ValueError("History gap / Dati mancanti")
     w = Wallet(capital)
     count = 0
     peak = capital
     drawdown = 0
     for i in range(lookback, len(bars)):
-        if bars[i].t - bars[i - lookback].t != 60 * lookback:
-            raise ValueError("History gap / Dati mancanti")
         d, _ = decide(fn, bars[i - lookback : i], w, fee)
         count += w.fill(d, bars[i].open, fee)
         equity = w.cash + w.units * bars[i].close

@@ -3,8 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 docker compose version
 if [ ! -e algo ]; then
-  src=${1:-../ro-cano-algos.bundle}
-  if [ ! -f "$src" ] && [ $# -eq 0 ]; then src=https://github.com/renasboy/ro-cano-algos.git; fi
+  src=${1:-https://github.com/renasboy/ro-cano-algos.git}
   git clone "$src" algo
 fi
 if [ "$(git -C algo rev-parse HEAD^{tree})" != "$(cat algorithms.lock)" ]; then
@@ -18,7 +17,13 @@ if [ ! -e .env ]; then
 fi
 docker compose config -q
 docker compose build runner
-docker compose run --rm --no-deps --entrypoint ruff runner check ro_cano tests algo
-docker compose run --rm --no-deps --entrypoint python runner -m unittest discover -s tests
+# Validate without database secrets, access to the host repository, or network.
+image=$(docker compose config --images | grep '^ro-cano:' | sort -u)
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" \
+  --entrypoint ruff "$image" check ro_cano tests algo
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" \
+  --entrypoint python "$image" -m unittest discover -s tests
 docker compose up -d --wait --no-build
 echo 'Grafana: http://localhost:3300/grafana/ (admin, GRAFANA_PASSWORD in .env)'

@@ -11,8 +11,8 @@
 <!-- Synthetic candles -->
 <g id="node1" class="node">
 <title>Synthetic candles</title>
-<path fill="#153255" stroke="black" d="M229,-370.38C229,-370.38 101,-370.38 101,-370.38 95,-370.38 89,-364.38 89,-358.38 89,-358.38 89,-346.38 89,-346.38 89,-340.38 95,-334.38 101,-334.38 101,-334.38 229,-334.38 229,-334.38 235,-334.38 241,-340.38 241,-346.38 241,-346.38 241,-358.38 241,-358.38 241,-364.38 235,-370.38 229,-370.38"/>
-<text text-anchor="middle" x="165" y="-348.68" font-family="Helvetica,sans-Serif" font-size="14.00" fill="white">Synthetic candles</text>
+<path fill="#153255" stroke="black" d="M232,-370.38C232,-370.38 104,-370.38 104,-370.38 98,-370.38 92,-364.38 92,-358.38 92,-358.38 92,-346.38 92,-346.38 92,-340.38 98,-334.38 104,-334.38 104,-334.38 232,-334.38 232,-334.38 238,-334.38 244,-340.38 244,-346.38 244,-346.38 244,-358.38 244,-358.38 244,-364.38 238,-370.38 232,-370.38"/>
+<text text-anchor="middle" x="168" y="-348.68" font-family="Helvetica,sans-Serif" font-size="14.00" fill="white">Synthetic candles</text>
 </g>
 <!-- Listener -->
 <g id="node2" class="node">
@@ -23,8 +23,8 @@
 <!-- Synthetic candles&#45;&gt;Listener -->
 <g id="edge1" class="edge">
 <title>Synthetic candles&#45;&gt;Listener</title>
-<path fill="none" stroke="#45778f" d="M187.03,-334.19C198.77,-325.03 213.37,-313.64 226.12,-303.69"/>
-<polygon fill="#45778f" stroke="#45778f" points="228.44,-306.31 234.17,-297.4 224.14,-300.8 228.44,-306.31"/>
+<path fill="none" stroke="#45778f" d="M189.3,-334.19C200.65,-325.03 214.78,-313.64 227.1,-303.69"/>
+<polygon fill="#45778f" stroke="#45778f" points="229.31,-306.41 234.89,-297.4 224.91,-300.96 229.31,-306.41"/>
 </g>
 <!-- PostgreSQL -->
 <g id="node4" class="node">
@@ -40,17 +40,17 @@
 <polygon fill="#45778f" stroke="#45778f" points="259.5,-223.4 256,-213.4 252.5,-223.4 259.5,-223.4"/>
 <text text-anchor="middle" x="298" y="-234.57" font-family="Helvetica,sans-Serif" font-size="11.00">closed minutes</text>
 </g>
-<!-- Kraken public OHLCV -->
+<!-- CCXT public OHLCV -->
 <g id="node3" class="node">
-<title>Kraken public OHLCV</title>
-<path fill="#153255" stroke="black" d="M423,-370.38C423,-370.38 271,-370.38 271,-370.38 265,-370.38 259,-364.38 259,-358.38 259,-358.38 259,-346.38 259,-346.38 259,-340.38 265,-334.38 271,-334.38 271,-334.38 423,-334.38 423,-334.38 429,-334.38 435,-340.38 435,-346.38 435,-346.38 435,-358.38 435,-358.38 435,-364.38 429,-370.38 423,-370.38"/>
-<text text-anchor="middle" x="347" y="-348.68" font-family="Helvetica,sans-Serif" font-size="14.00" fill="white">Kraken public OHLCV</text>
+<title>CCXT public OHLCV</title>
+<path fill="#153255" stroke="black" d="M415.5,-370.38C415.5,-370.38 274.5,-370.38 274.5,-370.38 268.5,-370.38 262.5,-364.38 262.5,-358.38 262.5,-358.38 262.5,-346.38 262.5,-346.38 262.5,-340.38 268.5,-334.38 274.5,-334.38 274.5,-334.38 415.5,-334.38 415.5,-334.38 421.5,-334.38 427.5,-340.38 427.5,-346.38 427.5,-346.38 427.5,-358.38 427.5,-358.38 427.5,-364.38 421.5,-370.38 415.5,-370.38"/>
+<text text-anchor="middle" x="345" y="-348.68" font-family="Helvetica,sans-Serif" font-size="14.00" fill="white">CCXT public OHLCV</text>
 </g>
-<!-- Kraken public OHLCV&#45;&gt;Listener -->
+<!-- CCXT public OHLCV&#45;&gt;Listener -->
 <g id="edge2" class="edge">
-<title>Kraken public OHLCV&#45;&gt;Listener</title>
-<path fill="none" stroke="#45778f" d="M324.97,-334.19C313.23,-325.03 298.63,-313.64 285.88,-303.69"/>
-<polygon fill="#45778f" stroke="#45778f" points="287.86,-300.8 277.83,-297.4 283.56,-306.31 287.86,-300.8"/>
+<title>CCXT public OHLCV&#45;&gt;Listener</title>
+<path fill="none" stroke="#45778f" d="M323.46,-334.19C311.98,-325.03 297.69,-313.64 285.23,-303.69"/>
+<polygon fill="#45778f" stroke="#45778f" points="287.35,-300.9 277.35,-297.4 282.98,-306.38 287.35,-300.9"/>
 </g>
 <!-- Strategy runner -->
 <g id="node5" class="node">

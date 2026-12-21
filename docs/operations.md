@@ -11,13 +11,60 @@ outside the checkout and store backups privately. Check free disk before long ru
 
 ## Data
 
-Set source = "kraken" and lookback = 180 in etc/ro-cano.toml for my_first_algo.
-Then run `docker compose up -d --force-recreate listener runner executor`.
-Kraken uses CCXT public OHLCV only. It can supply roughly 720 recent minutes,
-so a weekly window requires a week of collection. Use 10080 for the weekly
-example and synthetic data for immediate testing. Historical import is pending.
-The feed polls every 20 seconds and uses UTC host time. Keep the host clock synced.
-Only change symbol for actual exchange feeds. Demo is a generated curve.
+Public market data (paper only) is available through CCXT. Set
+source = "kraken", "bitvavo" or "coinbase" and symbol = "BTC/EUR" in
+etc/ro-cano.toml. For my_first_algo set lookback = 180. Then run
+`docker compose up -d --force-recreate listener runner executor`.
+No exchange API keys are required for these public requests. The adapters
+have unit tests against the CCXT contract; actual endpoint connectivity
+and pair availability on your server still need verification.
+
+| Feed | Recent candle request limit |
+|---|---:|
+| Kraken | 720 (rolling limit, includes current candle) |
+| Bitvavo | 1440 |
+| Coinbase Advanced | 300 (CCXT limit) |
+
+Sources: [Kraken OHLC API](https://docs.kraken.com/api-reference/market-data/get-ohlc-data),
+[Bitvavo candles](https://docs.bitvavo.com/docs/rest-api/get-candlestick-data/),
+[Coinbase public candles](https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/public/get-public-product-candles).
+CCXT provides open timestamps; storage uses close timestamps. Open candles are
+ignored. Some markets omit minutes without trades. Gaps stop trading; no
+fabricated volume or price interpolation. The feed polls every 20 seconds.
+Keep the host clock synced. Demo is synthetic and stored separately.
+
+Run `./bin/ro-cano history-status` to see bounds, count and missing minutes.
+Unix timestamps are UTC seconds. Grafana's Market data coverage panel shows
+freshness by feed. The weekly example needs 10080 contiguous candles.
+For monthly helpers use 43200 and at least 31 days of retention.
+
+### Historical data import
+
+Export or convert trusted data for the exact exchange and symbol to UTF-8 CSV.
+The header is literal and timestamps are **minute CLOSE in UTC Unix seconds**,
+not the usual exchange opening timestamp in milliseconds. Use ascending order.
+Example two rows (illustrative data only, do not mix these with real history):
+
+```csv
+close_time,open,high,low,close,volume
+1767225660,80000,80100,79900,80050,0.12
+1767225720,80050,80150,80020,80110,0.15
+```
+
+Set the source and symbol in etc/ro-cano.toml, then import into that market
+with explicit confirmation of the destination (here Kraken BTC/EUR).
+
+```sh
+./bin/ro-cano history-import kraken:BTC/EUR < /path/to/verified-candles.csv
+./bin/ro-cano history-status
+```
+
+The importer streams batches in a transaction. Invalid input rolls back the
+whole import. Existing candles are preserved, and missing minutes remain
+missing. Import only trusted verified downloads for that market.
+Do not import demo data into a real market. A previous pending paper
+decision expires if its next candle's execution minute is missed, including
+during a listener outage. There is no automated archive downloader yet.
 
 Pause or resume with `./bin/ro-cano pause my_first_algo` and
 `./bin/ro-cano resume my_first_algo`. These affect one paper session.
@@ -63,7 +110,8 @@ A failed preflight keeps the checkout. Failed session registration triggers a
 file rollback. Inspect wallets afterward because a new session may exist.
 For manual rollback repeat with a prior reachable SHA. Keep both example files
 for smoke tests. Do not run simultaneous local edits. Framework upgrades require
-manual review and rebuild. The script does not install framework changes.
+manual review and rebuild via git pull and ./bin/setup with the pinned
+strategy tree. A new framework revision starts a fresh paper session. The script does not install framework changes.
 The environment trusts installed Python code. Validation is no security audit.
 
 ## Timers

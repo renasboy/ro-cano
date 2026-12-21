@@ -1,4 +1,4 @@
-# Ro Cano · v0.1.0
+# Ro Cano · v0.2.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Edit a single Python
 function, replay a period and inspect decisions in Grafana. No private exchange
@@ -8,17 +8,17 @@ API, real orders, legacy algorithms or production promotion in this release.
 
 Install Git, OpenSSL, Docker Engine and the modern Docker Compose plugin.
 Use an account that can run Docker. Builds and pulls need internet access.
-Put both bundles in the same folder and run from that folder with umask 022.
+Run from your chosen installation directory with umask 022.
 
 ```sh
-git clone ro-cano.bundle ro-cano
+git clone https://github.com/renasboy/ro-cano.git
 cd ro-cano
 ./bin/setup
 ./bin/ro-cano status
 ./bin/ro-cano backtest my_first_algo --minutes 300
 ```
 
-Setup clones the companion bundle into ignored algo/, checks its Git tree,
+Setup clones the companion repository into ignored algo/, checks its Git tree,
 generates .env, builds the worker, lints and runs unit tests before starting
 Postgres, Grafana, listener, runner and executor. Allow a minute for data.
 Demo prices are synthetic. Expect one new decision per minute. Paper fills
@@ -29,20 +29,22 @@ Open http://localhost:3300/grafana/ with admin and the value printed by
 (`ssh -L 3300:127.0.0.1:3300 user@server`). Do not share .env. Keep a backup.
 For the existing HTTPS site follow [operations](docs/operations.md).
 
-## Install from GitHub instead
+## Upgrade from 0.1.0
+
+Review local changes first. Existing database and Grafana volumes are preserved.
+The new helper revision starts a fresh paper session and retains prior sessions.
+There is no database schema change.
 
 ```sh
-git clone https://github.com/renasboy/ro-cano.git
-cd ro-cano
-./bin/setup https://github.com/renasboy/ro-cano-algos.git
+git pull --ff-only
+./bin/setup
+./bin/ro-cano history-status
+./bin/ro-cano status
 ```
 
-The two install paths use identical tracked files. GitHub and bundle commits
-have independent histories. For ongoing development or upstream checks use
-fresh GitHub clones. The bundles are standalone snapshots with local tags.
-Do not merge the two histories. algorithms.lock pins the companion Git tree
-rather than the commit metadata. Use setup for initial installation only.
-Once installed use docker compose up -d to restart services.
+algorithms.lock pins the companion Git tree. Setup refuses a different
+tree; if you deliberately deployed other strategies, follow the operator
+update instructions. Use docker compose up -d for ordinary restarts.
 
 ## Guides
 

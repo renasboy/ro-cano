@@ -197,6 +197,33 @@
           }
         }
       ]
+    },
+    {
+      "id": 8,
+      "title": "Market data coverage",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select market, count(*) as candles, to_timestamp(min(t)) as first_close, to_timestamp(max(t)) as last_close, extract(epoch from now())::bigint-max(t) as age_seconds, (max(t)-min(t))/60+1-count(*) as missing_minutes from candles group by market order by market",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
     }
   ]
 }

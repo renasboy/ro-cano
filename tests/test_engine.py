@@ -11,7 +11,7 @@ from ro_cano.engine import Bot, Decision, Wallet, demo, load, replay
 class Engine(unittest.TestCase):
     def test_examples(self):
         for name in ("my_first_algo", "boring_but_safe"):
-            app.check(name)
+            replay(load(name), [demo(i * 60) for i in range(10170)], 1000, 0.004, 10080)
             fn = load(name)
             b = SimpleNamespace(
                 rsi=19,
@@ -85,3 +85,28 @@ class Engine(unittest.TestCase):
             )
             self.assertNotEqual(app.session(db, "example", "b"), s)
             self.assertEqual(db.execute("select count(*) from status").fetchone()[0], 1)
+            sid = app.session(db, "example", "b")
+            app.run(db, sid, lambda b: b.buy(), t + 60)
+            app.execute(db, t + 180)
+            self.assertEqual(
+                db.execute(
+                    "select processed,filled from decisions where session_id=%s", (sid,)
+                ).fetchone(),
+                (True, False),
+            )
+            self.assertEqual(
+                db.execute("select wallet from status").fetchone()[0]["cash"], 1000
+            )
+            original = db.execute("select count(*) from candles").fetchone()[0]
+
+            def invalid_rows():
+                for minute in range(1001):
+                    yield demo(t + 120 + 60 * minute)
+                raise ValueError("bad input")
+
+            with self.assertRaises(ValueError):
+                app.insert_candles(db, invalid_rows())
+            self.assertEqual(
+                db.execute("select count(*) from candles").fetchone()[0], original
+            )
+            self.assertEqual(app.insert_candles(db, [demo(t)]), 0)

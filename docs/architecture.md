@@ -2,7 +2,7 @@
 
 ![Paper services and data flow](images/architecture.svg)
 
-In architecture.svg, the listener writes synthetic or public Kraken one-minute
+In architecture.svg, the listener writes synthetic or public Kraken, Bitvavo or Coinbase one-minute
 OHLCV candles. The key is source, pair and UTC close time. Missing or stale bars
 block decisions. The runner reads a contiguous window and the current wallet.
 A unique session and timestamp key blocks duplicate decisions. Each new decision

@@ -42,3 +42,20 @@ than zero through 100. None means hold. Keep functions deterministic.
 Window lengths cannot exceed the configured lookback. The weekly example needs
 10080 minutes. Inspect boring_but_safe.py for combined conditions. The name
 does not guarantee safety. Compare on unseen dates as well as the training period.
+
+## Additional helpers in 0.2
+
+| Expression | Meaning |
+|---|---|
+| bot.wilder_rsi(14) | Wilder-smoothed RSI across the available history; bot.rsi retains its original simple formula |
+| bot.vwap(60) | Candle typical-price VWAP, weighted by base volume; raises if total volume is zero |
+| bot.obv(60) | Signed volume over 60 price changes, starting at zero |
+| bot.highest(hours=4), bot.lowest(hours=4), bot.average(hours=4) | Rolling close statistics |
+| bot.change_percentage(hours=4) | Percentage change since the specified minute |
+| bot.month.mean | Rolling 30-day close statistic (lookback 43200 required) |
+| bot.fee | Simulated proportional fee |
+| bot.profit_percentage, bot.unrealized_profit | Estimated return and quote-currency profit on current holdings after assumed sell fee |
+
+These are candle-based calculations. VWAP is an approximation using candle
+typical prices. Wilder RSI depends on the selected history length. All helper
+values exclude future candles.

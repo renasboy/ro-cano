@@ -3,7 +3,7 @@ digraph {
  node [shape=box,style="filled,rounded",fillcolor="#153255",fontcolor=white,fontname="Helvetica",margin=".2,.13"]
  edge [color="#45778f",fontname="Helvetica",fontsize=11]
  "Synthetic candles" -> Listener
- "Kraken public OHLCV" -> Listener
+ "CCXT public OHLCV" -> Listener
  Listener -> PostgreSQL [label="closed minutes"]
  PostgreSQL [fillcolor="#11675d",shape=cylinder]
  PostgreSQL -> "Strategy runner" [label="history + wallet"]

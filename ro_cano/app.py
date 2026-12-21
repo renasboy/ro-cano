@@ -8,7 +8,6 @@ import tomllib
 import traceback
 from dataclasses import asdict, astuple
 from datetime import UTC, datetime
-from functools import cache
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -17,6 +16,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .engine import Candle, Decision, Wallet, decide, demo, load, replay
+from .market import LIMITS, csv_candles, fetch_closed
 
 config = Path("etc/ro-cano.toml").read_bytes()
 cfg = tomllib.loads(config.decode())
@@ -26,11 +26,15 @@ n = cfg["lookback"]
 fee = cfg["fee"]
 capital = cfg["capital"]
 if (
-    source not in ("demo", "kraken")
-    or not 180 <= n <= 10080
+    source not in ("demo", *LIMITS)
+    or not 180 <= n <= 43200
     or not 0 <= fee < 1
-    or capital <= 0
-    or cfg["retention_days"] < 8
+    or not 0 < capital < float("inf")
+    or not 0 < cfg["minimum_value"] < float("inf")
+    or not isinstance(n, int)
+    or not isinstance(cfg["symbol"], str)
+    or not cfg["symbol"]
+    or cfg["retention_days"] < max(8, n / 1440 + 1)
 ):
     raise ValueError("Check etc/ro-cano.toml")
 
@@ -39,15 +43,34 @@ def revision(name):
     return hashlib.sha256(
         config
         + Path(f"algo/{name}.py").read_bytes()
+        + Path("algo/API_VERSION").read_bytes()
+        + Path("ro_cano/app.py").read_bytes()
+        + Path("ro_cano/market.py").read_bytes()
         + Path("ro_cano/engine.py").read_bytes()
     ).hexdigest()
 
 
-@cache
-def exchange():
-    import ccxt
-
-    return ccxt.kraken({"enableRateLimit": True, "timeout": 15000})
+def insert_candles(db, rows):
+    """Insert batches within a transaction. Existing closed candles are immutable."""
+    count = 0
+    with db.transaction(), db.cursor() as cur:
+        batch = []
+        for b in rows:
+            batch.append((market, *astuple(b)))
+            if len(batch) == 1000:
+                cur.executemany(
+                    "insert into candles values(%s,%s,%s,%s,%s,%s,%s) on conflict do nothing",
+                    batch,
+                )
+                count += cur.rowcount
+                batch.clear()
+        if batch:
+            cur.executemany(
+                "insert into candles values(%s,%s,%s,%s,%s,%s,%s) on conflict do nothing",
+                batch,
+            )
+            count += cur.rowcount
+    return count
 
 
 def ingest(db, now):
@@ -55,22 +78,13 @@ def ingest(db, now):
         last = db.execute(
             "select max(t) from candles where market=%s", (market,)
         ).fetchone()[0]
-        rows = [
+        rows = (
             demo(t)
             for t in range(max(now - 60 * (n + 360), (last or 0) + 60), now + 1, 60)
-        ]
-    else:
-        rows = [
-            Candle(t // 1000 + 60, *values)
-            for t, *values in exchange().fetch_ohlcv(cfg["symbol"], "1m", limit=720)
-            if t // 1000 + 60 <= now
-        ]
-    with db.cursor() as cur:
-        cur.executemany(
-            "insert into candles values(%s,%s,%s,%s,%s,%s,%s) on conflict do nothing",
-            [(market, *astuple(b)) for b in rows],
         )
-    return len(rows)
+    else:
+        rows = fetch_closed(source, cfg["symbol"], now)
+    return insert_candles(db, rows)
 
 
 def history(db, limit, end):
@@ -154,9 +168,16 @@ def notify(message):
             print("Telegram delivery failed", file=sys.stderr)
 
 
-def execute(db):
+def execute(db, now=None):
     warnings = []
     with db.transaction():
+        if now is not None:
+            db.execute(
+                """update decisions d set processed=true,filled=false
+                from sessions s where s.id=d.session_id and s.market=%s
+                and s.active and not d.processed and d.t+60<%s""",
+                (market, now),
+            )
         rows = db.execute(
             """select s.id,s.wallet,d.t,d.side,d.pct,c.o,c.c,s.strategy,s.paused
            from sessions s join decisions d on d.session_id=s.id
@@ -170,7 +191,10 @@ def execute(db):
                 "select 1 from candles where market=%s and t=%s", (market, t + 60)
             ).fetchone()
             fill = bool(
-                exact and not paused and w.fill(Decision(side, pct), price, fee)
+                exact
+                and not paused
+                and (now is None or t + 60 == now)
+                and w.fill(Decision(side, pct), price, fee)
             )
             exhausted = w.cash + w.units * close * (1 - fee) < cfg["minimum_value"]
             db.execute(
@@ -181,7 +205,7 @@ def execute(db):
                 "update decisions set processed=true,filled=%s where session_id=%s and t=%s",
                 (fill, sid, t),
             )
-            if exhausted:
+            if exhausted and not paused:
                 warnings.append(
                     f"Ro Cano PAPER {name} below minimum portfolio value. Paused."
                 )
@@ -191,7 +215,7 @@ def execute(db):
 
 def check(name):
     fn = load(name)
-    size = max(n, 10080)
+    size = n
     print(
         name, replay(fn, [demo(i * 60) for i in range(size + 90)], capital, fee, size)
     )
@@ -211,6 +235,8 @@ def main():
             "resume",
             "backtest",
             "cleanup",
+            "history-import",
+            "history-status",
         ],
     )
     p.add_argument("name", nargs="?", default="my_first_algo")
@@ -253,6 +279,38 @@ def main():
                 (cmd == "pause", market, name),
             ).rowcount:
                 raise SystemExit("Unknown session")
+            return
+        if cmd == "history-import":
+            if source == "demo":
+                raise SystemExit(
+                    "Select a real market before importing exchange history"
+                )
+            if a.name != market.replace(" ", ":"):
+                raise SystemExit(f"Confirm destination as {market.replace(' ', ':')}")
+            count = insert_candles(
+                db, csv_candles(sys.stdin, int(time.time()) // 60 * 60)
+            )
+            print(f"Inserted {count} new closed candles for {market}")
+            return
+        if cmd == "history-status":
+            row = db.execute(
+                """select count(*), min(t), max(t) from candles where market=%s""",
+                (market,),
+            ).fetchone()
+            count, first, last = row
+            print(
+                json.dumps(
+                    {
+                        "market": market,
+                        "count": count,
+                        "first": first,
+                        "last": last,
+                        "missing_minutes": (last - first) // 60 + 1 - count
+                        if count
+                        else 0,
+                    }
+                )
+            )
             return
         if cmd == "cleanup":
             print(
@@ -301,7 +359,7 @@ def main():
                 run(db, sid, fn, now)
                 time.sleep(3)
             else:
-                execute(db)
+                execute(db, now)
                 time.sleep(2)
 
 
