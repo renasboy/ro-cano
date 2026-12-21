@@ -11,11 +11,31 @@ outside the checkout and store backups privately. Check free disk before long ru
 
 ## Container image footprint
 
-Grafana and PostgreSQL use the official Alpine-based images to reduce disk
-and download footprint. The listener, runner and executor share one Python
+Grafana uses the official Alpine-based slim image and PostgreSQL uses Alpine
+to reduce disk and download footprint. Grafana still includes its frontend and
+server binaries. The slim image omits bundled plugins. On first startup it
+installs the pinned standalone PostgreSQL data-source plugin (internet access
+required) before provisioning dashboards. Other suggested plugins are disabled
+by default. Set GRAFANA_DISABLED_PLUGINS in .env to a customized comma-separated
+list if you want to enable additional plugins. See the official
+[Grafana image variants](https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/#slim-images).
+ The listener, runner and executor share one Python
 Debian slim image with pinned dependencies. Python stays on Debian slim for
 predictable compatibility with the native dependency wheels. Docker stores
 identical image layers once. Image size does not measure runtime RAM use.
+
+### Grafana-only update
+
+```sh
+git pull --ff-only
+docker compose pull grafana
+docker compose up -d --no-deps grafana
+docker compose logs --tail=80 grafana
+```
+
+Leave existing named volumes intact. Check the dashboards and PostgreSQL
+data source after startup. Previously installed plugins may still occupy
+space in the Grafana volume; they are not deleted by the image change.
 
 ### Clean reinstall from the previous Debian database image
 
@@ -38,7 +58,7 @@ Check login and dashboards. If no other containers use the old images, you
 can optionally remove them with:
 
 ```sh
-docker image rm grafana/grafana:13.2.3-ubuntu postgres:17-bookworm
+docker image rm grafana/grafana:13.2.3-ubuntu grafana/grafana:13.2.3 postgres:17-bookworm
 ```
 
 Skip the reset on a fresh installation. Do not globally prune Docker volumes.

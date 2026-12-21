@@ -3,7 +3,8 @@
 ## 0.3.0 · 2026-12-21
 
 - Deployment follow-up: use the official Alpine-based Grafana image at the same
-  version and the official PostgreSQL 17 Alpine image. Reinitialize the
+  version in the slim variant, with only the pinned PostgreSQL data-source
+  plugin preinstalled, and the official PostgreSQL 17 Alpine image. Reinitialize the
   disposable preview database when switching from Debian. Keep Python on
   Debian slim for native dependency wheel compatibility.
 

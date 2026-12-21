@@ -56,7 +56,7 @@ services:
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
       TELEGRAM_CHAT: ${TELEGRAM_CHAT:-}
   grafana:
-    image: grafana/grafana:13.2.3
+    image: grafana/grafana:13.2.3-slim
     restart: unless-stopped
     logging: *logs
     depends_on:
@@ -69,6 +69,10 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_SERVER_ROOT_URL: ${ROOT_URL:-http://localhost:3300/grafana/}
       GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # Exclude unused suggested plugins so the slim image stays lightweight.
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-postgresql-datasource@13.0.7
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+      GF_PLUGINS_DISABLE_PLUGINS: ${GRAFANA_DISABLED_PLUGINS:-grafana-lokiexplore-app,grafana-pyroscope-app,grafana-exploretraces-app,grafana-metricsdrilldown-app,elasticsearch,prometheus,tempo,zipkin,opentsdb,stackdriver,mssql,jaeger,loki,mysql,influxdb,grafana-advisor-app,grafana-pyroscope-datasource,grafana-pathfinder-app,grafana-assistant-app}
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/ro-cano/overview.json
       READER_PASSWORD: ${READER_PASSWORD}
     volumes:
