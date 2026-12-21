@@ -1,0 +1,8 @@
+[Unit]
+Description=Ro Cano update
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+Persistent=true
+Unit=ro-cano@update.service
+[Install]
+WantedBy=timers.target

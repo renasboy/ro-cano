@@ -1,0 +1,202 @@
+{
+  "title": "Ro Cano  /  Paper trading",
+  "uid": "ro-cano",
+  "schemaVersion": 39,
+  "refresh": "15s",
+  "timezone": "browser",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Sessions \u00b7 simulated funds only",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select id, market, strategy, paused, side, round(equity::numeric,2) as equity, reason, left(revision,10) as revision from status",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Market \u00b7 1 minute close",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(t) as time, c as price, market as metric from candles where $__unixEpochFilter(t) order by t",
+          "format": "time_series",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Paper equity",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(t) as time, equity, strategy || ' #' || id as metric from decisions join sessions on id=session_id where active and $__unixEpochFilter(t) order by t",
+          "format": "time_series",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "RSI \u00b7 14",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(t) as time, rsi, strategy as metric from decisions join sessions on id=session_id where active and $__unixEpochFilter(t) order by t",
+          "format": "time_series",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "MACD histogram",
+      "type": "timeseries",
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(t) as time, histogram, strategy as metric from decisions join sessions on id=session_id where active and $__unixEpochFilter(t) order by t",
+          "format": "time_series",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Latest decisions",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(t) as time, session_id, side, reason, processed, filled from decisions order by t desc limit 30",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Backtests",
+      "type": "table",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select created,market,strategy,result::text from reports order by created desc limit 20",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Ro Cano maintenance %i
+After=docker.service
+[Service]
+Type=oneshot
+User=rocano
+WorkingDirectory=/opt/ro-cano
+ExecStart=/opt/ro-cano/bin/maintenance %i

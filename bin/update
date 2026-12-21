@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Review the two upstreams. Only a selected paper strategy can be activated.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+log=${RO_CANO_LOG:-update.log}
+exec 9>.update.lock
+flock -n 9 || exit 1
+exec > >(tee -a "$log") 2>&1
+trap 'echo "Update failed at $LINENO. Inspect this log before retrying."' ERR
+date -u
+for dir in . algo; do
+  git -C "$dir" fetch --no-tags origin main
+  echo "$dir running checkout $(git -C "$dir" rev-parse HEAD), candidate $(git -C "$dir" rev-parse FETCH_HEAD)"
+  git -C "$dir" diff --stat HEAD FETCH_HEAD
+done
+if [[ ${1:---check} == --check ]]; then exit 0; fi
+[[ $1 == --paper && $2 =~ ^[0-9a-f]{40}$ ]]
+old=$(git -C algo rev-parse HEAD)
+[[ "$old" != "$2" ]] || exit 0
+[[ -z $(git -C algo status --porcelain) ]]
+git -C algo merge-base --is-ancestor "$2" FETCH_HEAD
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+chmod 755 "$tmp"
+git -C algo archive "$2" | tar -xf - -C "$tmp"
+if find "$tmp" -type l | grep -q .; then echo 'Symlinks not allowed'; exit 1; fi
+name=$(docker compose exec -T runner python -c 'print(open("/proc/1/cmdline","rb").read().split(b"\0")[-2].decode())')
+[[ $name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
+sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$tmp:/app/algo:ro" -v "$PWD/etc:/app/etc:ro")
+"${sandbox[@]}" --entrypoint ruff ro-cano:0.1.0 check algo ro_cano tests
+timeout 90 "${sandbox[@]}" ro-cano:0.1.0 check "$name"
+timeout 90 "${sandbox[@]}" --entrypoint python ro-cano:0.1.0 -m unittest discover -s tests
+git -C algo switch --detach "$2"
+if git -C algo diff --quiet "$old" "$2" -- "$name.py" API_VERSION; then exit 0; fi
+if ! docker compose up --force-recreate -d --no-deps --no-build --wait runner ||
+   ! sleep 5 || ! docker compose exec -T runner python -c 'from ro_cano.app import *; import sys; name=sys.argv[1]; db=psycopg.connect(""); sys.exit(0 if db.execute("select 1 from status where strategy=%s and revision=%s and market=%s",(name,revision(name),market)).fetchone() else 1)' "$name"; then
+  git -C algo switch --detach "$old"
+  docker compose up -d --force-recreate --no-deps --no-build runner
+  echo "Reverted strategy files. Check session state before continuing."
+  exit 1
+fi
+echo "Activated paper revision $2"

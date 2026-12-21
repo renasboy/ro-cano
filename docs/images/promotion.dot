@@ -1,0 +1,10 @@
+digraph {
+ graph [bgcolor="#f5f8fc",pad=.35,ranksep=.45]
+ node [shape=box,style="filled,rounded",fillcolor="#153255",fontcolor=white,fontname="Helvetica",margin=".2,.13"]
+ edge [color="#45778f",fontname="Helvetica",fontsize=11]
+ "Edit decide(bot)" -> "Lint and replay" -> "Inspect backtest" -> "Deploy paper revision" -> "Review in Grafana"
+ "Lint and replay" -> "Edit decide(bot)" [label="failure"]
+ "Review in Grafana" -> "Edit decide(bot)" [label="revise"]
+ "Review in Grafana" -> "Tag approved pair" [style=dashed,label="future manual approval"]
+ "Tag approved pair" -> "Wait for flat position and no orders" -> "Live activation" [style=dashed]
+}

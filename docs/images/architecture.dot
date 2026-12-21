@@ -1,0 +1,16 @@
+digraph {
+ graph [bgcolor="#f5f8fc",pad=.35,ranksep=.5]
+ node [shape=box,style="filled,rounded",fillcolor="#153255",fontcolor=white,fontname="Helvetica",margin=".2,.13"]
+ edge [color="#45778f",fontname="Helvetica",fontsize=11]
+ "Synthetic candles" -> Listener
+ "Kraken public OHLCV" -> Listener
+ Listener -> PostgreSQL [label="closed minutes"]
+ PostgreSQL [fillcolor="#11675d",shape=cylinder]
+ PostgreSQL -> "Strategy runner" [label="history + wallet"]
+ "Strategy runner" -> PostgreSQL [label="decision"]
+ PostgreSQL -> "Paper executor" [label="pending intents"]
+ "Paper executor" -> PostgreSQL [label="fills + state"]
+ "Paper executor" -> Telegram [label="low equity"]
+ PostgreSQL -> Grafana [label="read only"]
+ PostgreSQL -> "CLI / backtest" [dir=both]
+}

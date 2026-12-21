@@ -1,0 +1,87 @@
+import os
+import unittest
+from types import SimpleNamespace
+
+import psycopg
+
+from ro_cano import app
+from ro_cano.engine import Bot, Decision, Wallet, demo, load, replay
+
+
+class Engine(unittest.TestCase):
+    def test_examples(self):
+        for name in ("my_first_algo", "boring_but_safe"):
+            app.check(name)
+            fn = load(name)
+            b = SimpleNamespace(
+                rsi=19,
+                has_position=False,
+                macd_trend="breakup",
+                week=SimpleNamespace(mean=2),
+                price=1,
+                break_even_price=0.5,
+                buy=lambda **kw: "buy",
+                sell=lambda **kw: "sell",
+                hold=lambda: "hold",
+            )
+            self.assertEqual(fn(b), "buy")
+            b.rsi, b.has_position, b.macd_trend = 81, True, "breakdown"
+            self.assertEqual(fn(b), "sell")
+            b.rsi = 15
+            self.assertEqual(fn(b), "hold")
+
+    def test_accounting(self):
+        w = Wallet()
+        w.fill(Decision("buy", 100), 100, 0.01)
+        self.assertEqual(w.cash, 0)
+        self.assertAlmostEqual(w.units, 1000 / 101)
+        w.fill(Decision("sell", 50), 100, 0.01)
+        self.assertAlmostEqual(w.cost, 500)
+        w.fill(Decision("sell", 100), 100, 0.01)
+        self.assertAlmostEqual(w.cash, 1000 * 99 / 101)
+        for pct in (0, -1, 101, float("nan")):
+            with self.assertRaises(ValueError):
+                Decision("buy", pct).validate()
+
+    def test_history(self):
+        bars = [demo(i * 60) for i in range(182)]
+        b = Bot(bars, Wallet(), 0.004)
+        self.assertEqual(b.price_ago(hours=1), bars[-61].close)
+        with self.assertRaises(ValueError):
+            b.week
+        with self.assertRaises(ValueError):
+            replay(load("my_first_algo"), bars[:90] + bars[91:], 100, 0.004)
+        prices = []
+        replay(lambda b: prices.append(b.price), bars, 100, 0.004)
+        self.assertEqual(prices, [bars[-3].close, bars[-2].close])
+
+    @unittest.skipUnless(os.getenv("TEST_DSN"), "requires disposable PostgreSQL")
+    def test_db(self):
+        with psycopg.connect(os.environ["TEST_DSN"], autocommit=True) as db:
+            db.execute("create temp table probe(x int)")
+            db.execute("set search_path to pg_temp")
+            from pathlib import Path
+
+            db.execute(Path("deploy/schema.sql").read_text())
+            t = 1800000000
+            app.ingest(db, t)
+            app.ingest(db, t)
+            s = app.session(db, "example", "a")
+            for _ in range(2):
+                app.run(db, s, lambda b: b.buy(), t)
+            self.assertEqual(
+                db.execute("select count(*) from decisions").fetchone()[0], 1
+            )
+            app.execute(db)
+            self.assertFalse(
+                db.execute("select processed from decisions").fetchone()[0]
+            )
+            app.ingest(db, t + 60)
+            app.execute(db)
+            app.execute(db)
+            self.assertEqual(app.session(db, "example", "a"), s)
+            self.assertEqual(
+                db.execute("select wallet from status").fetchone()[0]["cash"], 500
+            )
+            self.assertNotEqual(app.session(db, "example", "b"), s)
+            self.assertEqual(db.execute("select count(*) from status").fetchone()[0], 1)

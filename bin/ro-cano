@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+ check)
+    if ! docker compose run --rm --no-deps --entrypoint ruff runner check algo; then
+      echo 'Correggi gli errori indicati da Ruff nel file e alla riga specificati.' >&2
+      exit 1
+    fi;;
+ status|pause|resume|backtest|cleanup) ;;
+ *) echo 'Usage: bin/ro-cano status | pause NAME | resume NAME | check NAME [--it] | backtest NAME [--minutes N] | cleanup'; exit 2;;
+esac
+docker compose run --rm --no-deps runner "$@"

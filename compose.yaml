@@ -1,0 +1,81 @@
+name: ro-cano
+x-app: &app
+  image: ro-cano:0.1.0
+  build: .
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  volumes:
+    - ./etc:/app/etc:ro
+    - ./algo:/app/algo:ro
+  environment: &pg
+    PGHOST: db
+    PGDATABASE: ro_cano
+    PGUSER: worker
+    PGPASSWORD: ${WORKER_PASSWORD:?run bin/setup}
+  logging: &logs
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "3"
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      POSTGRES_DB: ro_cano
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run bin/setup}
+      WORKER_PASSWORD: ${WORKER_PASSWORD}
+      READER_PASSWORD: ${READER_PASSWORD}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./deploy/schema.sql:/docker-entrypoint-initdb.d/01.sql:ro
+      - ./deploy/init.sh:/docker-entrypoint-initdb.d/02.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U postgres -d ro_cano"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  listener:
+    <<: *app
+    command: [listener]
+  runner:
+    <<: *app
+    command: [runner, "${STRATEGY:-my_first_algo}"]
+  executor:
+    <<: *app
+    command: [executor]
+    environment:
+      <<: *pg
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
+      TELEGRAM_CHAT: ${TELEGRAM_CHAT:-}
+  grafana:
+    image: grafana/grafana:13.2.3-ubuntu
+    restart: unless-stopped
+    logging: *logs
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3300:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run bin/setup}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: ${ROOT_URL:-http://localhost:3300/grafana/}
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/ro-cano/overview.json
+      READER_PASSWORD: ${READER_PASSWORD}
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/json:/var/lib/ro-cano:ro
+volumes:
+  pg:
+  grafana:

@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+docker compose version
+if [ ! -e algo ]; then
+  src=${1:-../ro-cano-algos.bundle}
+  if [ ! -f "$src" ] && [ $# -eq 0 ]; then src=https://github.com/renasboy/ro-cano-algos.git; fi
+  git clone "$src" algo
+fi
+if [ "$(git -C algo rev-parse HEAD^{tree})" != "$(cat algorithms.lock)" ]; then
+  echo "Review strategy tree before starting. Expected $(cat algorithms.lock)"; exit 1
+fi
+if [ ! -e .env ]; then
+  (umask 077
+    for name in DB_PASSWORD WORKER_PASSWORD READER_PASSWORD GRAFANA_PASSWORD; do
+      printf '%s=%s\n' "$name" "$(openssl rand -hex 24)"
+    done > .env)
+fi
+docker compose config -q
+docker compose build runner
+docker compose run --rm --no-deps --entrypoint ruff runner check ro_cano tests algo
+docker compose run --rm --no-deps --entrypoint python runner -m unittest discover -s tests
+docker compose up -d --wait --no-build
+echo 'Grafana: http://localhost:3300/grafana/ (admin, GRAFANA_PASSWORD in .env)'

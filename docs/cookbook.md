@@ -1,0 +1,44 @@
+# Write your first paper strategy
+
+Copy algo/my_first_algo.py to algo/test_one.py. Start with one idea.
+
+```python
+def decide(bot):
+    if not bot.has_position and bot.rsi < 30:
+        return bot.buy(percentage=25, reason="Low RSI")
+    if bot.has_position and bot.price > bot.break_even_price:
+        return bot.sell()
+    return bot.hold()
+```
+
+Run `./bin/ro-cano check test_one` then `./bin/ro-cano backtest test_one --minutes 300`.
+Put STRATEGY=test_one in .env and run
+`docker compose up -d --force-recreate --no-deps runner` to start the paper session.
+Repeat after editing. Only run trusted Python. The runner has paper database access.
+A successful smoke test does not predict profitability or cover every branch.
+
+## Helper API 1
+
+One observation per completed UTC minute. A missing minute blocks the runner.
+The sample buying percentage applies to available cash including fees. Selling
+uses units held. Defaults are 50% and 100%. Valid percentages are greater
+than zero through 100. None means hold. Keep functions deterministic.
+
+| Expression | Meaning |
+|---|---|
+| bot.price, bot.price_ago(minutes=15), bot.price_ago(hours=1) | Latest close, earlier closes |
+| bot.hour.min, bot.day.max, bot.week.mean | Rolling close statistics, each supports min, max and mean |
+| bot.sma(20), bot.ema(20), bot.wma(20) | Simple, exponential and linearly weighted averages |
+| bot.rsi, bot.get_rsi(21) | Simple gain share over 14 or 21 changes, flat returns 50 |
+| bot.macd, bot.macd_signal, bot.macd_histogram | EMA 12 minus EMA 26, signal EMA 9, difference. Seeded on last 180 closes |
+| bot.macd_trend | breakup or breakdown on histogram zero crossings, otherwise up or down |
+| bot.atr, bot.bollinger.upper, bot.bollinger.lower | Mean true range 14, SMA 20 plus/minus two population standard deviations |
+| bot.roc(10), bot.momentum(10) | Percentage and absolute change |
+| bot.is_rising(15), bot.is_falling(15) | Compare endpoints 15 minutes apart |
+| bot.balance.base, bot.balance.quote, bot.balance.total_value | Units, cash and gross marked equity |
+| bot.last_action, bot.last_trade_price | Last fill, initially hold and zero |
+| bot.has_position, bot.break_even_price | Positive units and average fee-adjusted exit price |
+
+Window lengths cannot exceed the configured lookback. The weekly example needs
+10080 minutes. Inspect boring_but_safe.py for combined conditions. The name
+does not guarantee safety. Compare on unseen dates as well as the training period.

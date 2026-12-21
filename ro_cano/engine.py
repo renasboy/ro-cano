@@ -1,0 +1,225 @@
+"""One causal decision per closed minute. All money is simulated."""
+
+import runpy
+from dataclasses import dataclass
+from math import isfinite, sin
+from pathlib import Path
+from statistics import fmean, pstdev
+from types import SimpleNamespace
+
+
+@dataclass(frozen=True)
+class Candle:
+    t: int
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+def demo(t):
+    def value(x):
+        return 80000 + 1400 * sin(x / 540) + 600 * sin(x / 213) + 3000 * sin(x / 6000)
+
+    a, b = value(t - 60), value(t)
+    return Candle(t, a, max(a, b) + 5, min(a, b) - 5, b, 1.0)
+
+
+def load(name):
+    if not name.isidentifier() or Path("algo/API_VERSION").read_text().strip() != "1":
+        raise ValueError(
+            "Invalid strategy or API version / Strategia o versione API non valida"
+        )
+    fn = runpy.run_path(f"algo/{name}.py")["decide"]
+    if not callable(fn):
+        raise TypeError("decide")
+    return fn
+
+
+def ema(values, n):
+    if not 1 <= n <= len(values):
+        raise ValueError("Insufficient history / Dati insufficienti")
+    out = [fmean(values[:n])]
+    for x in values[n:]:
+        out.append(out[-1] + (x - out[-1]) * 2 / (n + 1))
+    return out
+
+
+@dataclass(frozen=True)
+class Decision:
+    side: str
+    pct: float = 0
+    reason: str = ""
+
+    def validate(self):
+        if self.side not in ("buy", "sell", "hold") or not isinstance(self.reason, str):
+            raise ValueError("Invalid decision / Decisione non valida")
+        if not (self.pct == 0 if self.side == "hold" else 0 < self.pct <= 100):
+            raise ValueError("Invalid percentage / Percentuale non valida")
+        return self
+
+
+@dataclass
+class Wallet:
+    cash: float = 1000.0
+    units: float = 0.0
+    cost: float = 0.0
+    last_action: str = "hold"
+    last_trade_price: float = 0.0
+
+    def fill(self, d, price, fee):
+        d.validate()
+        if not 0 <= fee < 1 or not isfinite(price) or price <= 0:
+            raise ValueError("price/fee")
+        fraction = d.pct / 100
+        if d.side == "buy" and self.cash > 0:
+            gross = self.cash * fraction
+            self.units += gross / (price * (1 + fee))
+            self.cash -= gross
+            self.cost += gross
+        elif d.side == "sell" and self.units > 0:
+            self.cash += self.units * fraction * price * (1 - fee)
+            self.units *= 1 - fraction
+            self.cost *= 1 - fraction
+        else:
+            return False
+        self.last_action = d.side
+        self.last_trade_price = price
+        return True
+
+
+class Bot:
+    def __init__(self, bars, wallet, fee):
+        self.bars = bars
+        self.p = p = [b.close for b in bars]
+        self.price = p[-1]
+        self.last_action = wallet.last_action
+        self.last_trade_price = wallet.last_trade_price
+        self.balance = SimpleNamespace(
+            base=wallet.units,
+            quote=wallet.cash,
+            total_value=wallet.cash + wallet.units * self.price,
+        )
+        self.has_position = wallet.units > 0
+        self.break_even_price = (
+            wallet.cost / wallet.units / (1 - fee) if wallet.units else 0
+        )
+        self.rsi = self.get_rsi()
+        s = p[-180:]
+        m = [a - b for a, b in zip(ema(s, 12)[14:], ema(s, 26))]
+        signal = ema(m, 9)
+        self.macd = m[-1]
+        self.macd_signal = signal[-1]
+        h = self.macd_histogram = self.macd - self.macd_signal
+        prev = m[-2] - signal[-2]
+        self.macd_trend = (
+            "breakup"
+            if prev <= 0 < h
+            else "breakdown"
+            if prev >= 0 > h
+            else "up"
+            if h > 0
+            else "down"
+        )
+        self.atr = fmean(
+            max(b.high - b.low, abs(b.high - a.close), abs(b.low - a.close))
+            for a, b in zip(bars[-15:], bars[-14:])
+        )
+        self.bollinger = SimpleNamespace(
+            upper=self.sma(20) + 2 * pstdev(s[-20:]),
+            lower=self.sma(20) - 2 * pstdev(s[-20:]),
+        )
+
+    def window(self, n):
+        if not 1 <= n <= len(self.p):
+            raise ValueError("Insufficient history / Dati insufficienti")
+        return self.p[-n:]
+
+    def get_rsi(self, n=14):
+        s = self.window(n + 1)
+        changes = [b - a for a, b in zip(s, s[1:])]
+        total = sum(map(abs, changes))
+        return 100 * sum(max(0, x) for x in changes) / total if total else 50
+
+    def sma(self, n):
+        return fmean(self.window(n))
+
+    def ema(self, n):
+        return ema(self.p, n)[-1]
+
+    def wma(self, n):
+        return sum(i * x for i, x in enumerate(self.window(n), 1)) * 2 / (n * (n + 1))
+
+    def price_ago(self, minutes=0, hours=0, days=0):
+        return self.window(minutes + 60 * hours + 1440 * days + 1)[0]
+
+    def roc(self, n):
+        return (self.price / self.price_ago(n) - 1) * 100
+
+    def momentum(self, n):
+        return self.price - self.price_ago(n)
+
+    def is_rising(self, minutes):
+        return self.momentum(minutes) > 0
+
+    def is_falling(self, minutes):
+        return self.momentum(minutes) < 0
+
+    def stats(self, n):
+        p = self.window(n)
+        return SimpleNamespace(min=min(p), mean=fmean(p), max=max(p))
+
+    @property
+    def hour(self):
+        return self.stats(60)
+
+    @property
+    def day(self):
+        return self.stats(1440)
+
+    @property
+    def week(self):
+        return self.stats(10080)
+
+    def buy(self, percentage=50, reason=""):
+        return Decision("buy", percentage, reason)
+
+    def sell(self, percentage=100, reason=""):
+        return Decision("sell", percentage, reason)
+
+    def hold(self, reason=""):
+        return Decision("hold", 0, reason)
+
+
+def decide(fn, bars, wallet, fee):
+    bot = Bot(bars, wallet, fee)
+    result = fn(bot)
+    if result is None:
+        result = bot.hold()
+    if not isinstance(result, Decision):
+        raise TypeError("Return bot.buy(), bot.sell() or bot.hold()")
+    return result.validate(), bot
+
+
+def replay(fn, bars, capital, fee, lookback=180):
+    w = Wallet(capital)
+    count = 0
+    peak = capital
+    drawdown = 0
+    for i in range(lookback, len(bars)):
+        if bars[i].t - bars[i - lookback].t != 60 * lookback:
+            raise ValueError("History gap / Dati mancanti")
+        d, _ = decide(fn, bars[i - lookback : i], w, fee)
+        count += w.fill(d, bars[i].open, fee)
+        equity = w.cash + w.units * bars[i].close
+        peak = max(peak, equity)
+        drawdown = max(drawdown, 1 - equity / peak)
+    if len(bars) <= lookback:
+        raise ValueError("Insufficient history / Dati insufficienti")
+    return dict(
+        equity=round(equity, 2),
+        fills=count,
+        drawdown_pct=round(100 * drawdown, 2),
+        buy_hold=round(capital * bars[-1].close / bars[lookback].open / (1 + fee), 2),
+    )
