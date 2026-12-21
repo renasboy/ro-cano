@@ -2,6 +2,10 @@
 
 ## 0.3.0 · 2026-12-21
 
+- Deployment follow-up: use the official Alpine-based Grafana image at the same
+  version. Keep PostgreSQL on Debian to preserve existing database collation
+  behavior and Python on Debian slim.
+
 - Bounded public historical downloads and native Kraken OHLCVT CSV import.
 - Shared paper-fill model with simulated slippage, minimum notional, net fees,
   realized profit and a fee/slippage-adjusted break-even price.

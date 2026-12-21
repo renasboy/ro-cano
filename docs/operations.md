@@ -9,6 +9,30 @@ Keep .env private. Changing the generated passwords after initialization does
 not change stored accounts. Use `docker compose exec -T db pg_dump -U postgres -Fc ro_cano > backup.dump`
 outside the checkout and store backups privately. Check free disk before long runs.
 
+## Container image footprint
+
+Grafana uses the official Alpine-based image to reduce disk and download
+footprint. The same pinned application image is shared by the listener,
+runner and executor; layers are stored once. Python uses Debian slim.
+PostgreSQL stays on Debian Bookworm because changing the database image to
+Alpine changes libc and may affect database locale/collation compatibility.
+Use a separately initialized database and a tested logical restore if changing
+that base later. Docker image size does not measure runtime RAM use.
+
+To apply the Grafana-only image change after updating the repository:
+
+```sh
+docker compose pull grafana
+docker compose up -d --no-deps grafana
+docker compose images
+docker system df
+```
+
+The existing Grafana named volume is unchanged. Check login and dashboards.
+If satisfied, remove the old image with
+`docker image rm grafana/grafana:13.2.3-ubuntu` only if no other container
+uses it. Avoid pruning volumes or other projects' images.
+
 ## Data
 
 Public market data (paper only) is available through CCXT. Set
