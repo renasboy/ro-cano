@@ -16,7 +16,14 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from .engine import Candle, Decision, Wallet, decide, demo, load, replay
-from .market import LIMITS, csv_candles, fetch_closed
+from .market import (
+    LIMITS,
+    csv_candles,
+    download_windows,
+    fetch_closed,
+    kraken_archive_candles,
+)
+from .paper import PaperPolicy
 
 config = Path("etc/ro-cano.toml").read_bytes()
 cfg = tomllib.loads(config.decode())
@@ -25,6 +32,8 @@ market = source + " " + cfg["symbol"]
 n = cfg["lookback"]
 fee = cfg["fee"]
 capital = cfg["capital"]
+policy = PaperPolicy(fee, cfg.get("slippage_bps", 5), cfg.get("minimum_order_value", 5))
+
 if (
     source not in ("demo", *LIMITS)
     or not 180 <= n <= 43200
@@ -47,6 +56,7 @@ def revision(name):
         + Path("ro_cano/app.py").read_bytes()
         + Path("ro_cano/market.py").read_bytes()
         + Path("ro_cano/engine.py").read_bytes()
+        + Path("ro_cano/paper.py").read_bytes()
     ).hexdigest()
 
 
@@ -134,7 +144,7 @@ def run(db, sid, fn, now):
         if len(bars) != n or bars[-1].t != now or bars[0].t != now - 60 * (n - 1):
             print("Waiting for contiguous closed candles", market)
             return
-        d, b = decide(fn, bars, Wallet(**row[0]), fee)
+        d, b = decide(fn, bars, Wallet(**row[0]), fee, policy.slippage_bps)
         db.execute(
             "insert into decisions(session_id,t,side,pct,reason,rsi,histogram,equity) values(%s,%s,%s,%s,%s,%s,%s,%s)",
             (
@@ -194,9 +204,12 @@ def execute(db, now=None):
                 exact
                 and not paused
                 and (now is None or t + 60 == now)
-                and w.fill(Decision(side, pct), price, fee)
+                and policy.execute(w, Decision(side, pct), price)
             )
-            exhausted = w.cash + w.units * close * (1 - fee) < cfg["minimum_value"]
+            exhausted = (
+                w.cash + w.units * policy.adjusted_price(close, "sell") * (1 - fee)
+                < cfg["minimum_value"]
+            )
             db.execute(
                 "update sessions set wallet=%s,paused=paused or %s where id=%s",
                 (Jsonb(asdict(w)), exhausted, sid),
@@ -213,12 +226,32 @@ def execute(db, now=None):
         notify(msg)
 
 
+def backtest(fn, bars, initial=capital, commission=fee, lookback=n, **overrides):
+    options = dict(
+        slippage_bps=policy.slippage_bps,
+        minimum_order_value=policy.minimum_order_value,
+        minimum_value=cfg["minimum_value"],
+    )
+    options.update(overrides)
+    return replay(fn, bars, initial, commission, lookback, **options)
+
+
 def check(name):
     fn = load(name)
     size = n
-    print(
-        name, replay(fn, [demo(i * 60) for i in range(size + 90)], capital, fee, size)
-    )
+    print(name, backtest(fn, [demo(i * 60) for i in range(size + 90)]))
+
+
+def utc_minute(value):
+    dt = datetime.fromisoformat(value)
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=UTC)
+    timestamp = dt.timestamp()
+    if timestamp <= 0 or timestamp % 60:
+        raise argparse.ArgumentTypeError(
+            "Use a UTC minute boundary (date or ISO timestamp)"
+        )
+    return int(timestamp)
 
 
 def main():
@@ -237,23 +270,21 @@ def main():
             "cleanup",
             "history-import",
             "history-status",
+            "history-download",
+            "backtest-compare",
         ],
     )
     p.add_argument("name", nargs="?", default="my_first_algo")
     p.add_argument("--it", action="store_true")
-    p.add_argument(
-        "--start",
-        type=lambda s: int(
-            datetime.strptime(s, "%Y-%m-%d").replace(tzinfo=UTC).timestamp()
-        ),
-    )
-    p.add_argument(
-        "--end",
-        type=lambda s: int(
-            datetime.strptime(s, "%Y-%m-%d").replace(tzinfo=UTC).timestamp()
-        ),
-    )
+    p.add_argument("--start", type=utc_minute)
+    p.add_argument("--end", type=utc_minute)
     p.add_argument("--minutes", type=int, default=300)
+    p.add_argument("--format", choices=("standard", "kraken"), default="standard")
+    p.add_argument("--slippage-bps", type=float)
+    p.add_argument("--capital", type=float)
+    p.add_argument("--fee", type=float)
+    p.add_argument("--lookback", type=int)
+
     a = p.parse_args()
     cmd, name = a.cmd, a.name
     if cmd == "check":
@@ -280,17 +311,55 @@ def main():
             ).rowcount:
                 raise SystemExit("Unknown session")
             return
-        if cmd == "history-import":
+        if cmd in ("history-import", "history-download"):
             if source == "demo":
                 raise SystemExit(
                     "Select a real market before importing exchange history"
                 )
             if a.name != market.replace(" ", ":"):
                 raise SystemExit(f"Confirm destination as {market.replace(' ', ':')}")
-            count = insert_candles(
-                db, csv_candles(sys.stdin, int(time.time()) // 60 * 60)
-            )
-            print(f"Inserted {count} new closed candles for {market}")
+            now = int(time.time()) // 60 * 60
+            if cmd == "history-import":
+                if a.format == "kraken" and source != "kraken":
+                    raise SystemExit("Kraken archive requires source=kraken")
+                parser = kraken_archive_candles if a.format == "kraken" else csv_candles
+                count = insert_candles(db, parser(sys.stdin, now))
+                print(f"Inserted {count} new closed candles for {market}")
+            else:
+                if a.start is None and a.end is None:
+                    a.end, a.start = now, now - a.minutes * 60
+                if a.start is None or a.end is None:
+                    raise SystemExit("Specify both --start and --end, or use --minutes")
+                total = 0
+                for lower, upper, rows in download_windows(
+                    source, cfg["symbol"], a.start, a.end, now
+                ):
+                    total += insert_candles(db, rows)
+                    print(
+                        json.dumps(
+                            {
+                                "start": lower,
+                                "end": upper,
+                                "received": len(rows),
+                                "inserted_total": total,
+                            }
+                        ),
+                        flush=True,
+                    )
+                count = db.execute(
+                    "select count(*) from candles where market=%s and t>%s and t<=%s",
+                    (market, a.start, a.end),
+                ).fetchone()[0]
+                print(
+                    json.dumps(
+                        {
+                            "market": market,
+                            "inserted": total,
+                            "available": count,
+                            "missing_minutes": (a.end - a.start) // 60 - count,
+                        }
+                    )
+                )
             return
         if cmd == "history-status":
             row = db.execute(
@@ -320,8 +389,11 @@ def main():
                 ).rowcount
             )
             return
-        if cmd == "backtest":
-            fn = load(name)
+        if cmd in ("backtest", "backtest-compare"):
+            names = name.split(",") if cmd == "backtest-compare" else [name]
+            if len(names) != len(set(names)) or not 1 <= len(names) <= 10:
+                raise SystemExit("Choose 1–10 distinct algorithms")
+            functions = [(item, load(item), revision(item)) for item in names]
             end = (
                 a.end
                 or db.execute(
@@ -333,16 +405,36 @@ def main():
             length = (end - a.start) // 60 if a.start is not None else a.minutes
             if not 1 <= length <= 527040:
                 raise SystemExit("Choose 1 minute to 366 days")
-            bars = history(db, n + length, end)
-            if len(bars) != n + length or bars[-1].t != end:
+            lookback = n if a.lookback is None else a.lookback
+            if not 180 <= lookback <= 43200:
+                raise SystemExit("Lookback must be 180–43200 minutes")
+            bars = history(db, lookback + length, end)
+            if len(bars) != lookback + length or bars[-1].t != end:
                 raise SystemExit("Requested history unavailable")
-            result = replay(fn, bars, capital, fee, n)
-            result.update(start=end - length * 60, end=end)
-            db.execute(
-                "insert into reports(market,strategy,revision,result) values(%s,%s,%s,%s)",
-                (market, name, revision(name), Jsonb(result)),
+            options = {} if a.slippage_bps is None else {"slippage_bps": a.slippage_bps}
+            results = []
+            for item, fn, rev in functions:
+                result = backtest(
+                    fn,
+                    bars,
+                    initial=capital if a.capital is None else a.capital,
+                    commission=fee if a.fee is None else a.fee,
+                    lookback=lookback,
+                    **options,
+                )
+                result.update(start=end - length * 60, end=end, lookback=lookback)
+                results.append(dict(strategy=item, revision=rev, **result))
+            with db.transaction():
+                for result in results:
+                    db.execute(
+                        "insert into reports(market,strategy,revision,result) values(%s,%s,%s,%s)",
+                        (market, result["strategy"], result["revision"], Jsonb(result)),
+                    )
+            print(
+                json.dumps(
+                    results if cmd == "backtest-compare" else results[0], indent=2
+                )
             )
-            print(result)
             return
         if cmd == "runner":
             fn = load(name)

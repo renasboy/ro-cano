@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 · 2026-12-21
+
+- Bounded public historical downloads and native Kraken OHLCVT CSV import.
+- Shared paper-fill model with simulated slippage, minimum notional, net fees,
+  realized profit and a fee/slippage-adjusted break-even price.
+- Backtest comparisons, configurable replay parameters and expanded metrics.
+- Read-only historical windows avoid copying the entire lookback on every step.
+- Decimal spot limit-order planning and order-state reconciliation contracts.
+  No live submission or private calls.
+- Updated Grafana results and operator, English and Italian strategy guides.
+- Fourteen tests passed locally, including PostgreSQL, mocked history paging,
+  execution and order-state tests. Docker and real endpoints unverified.
+
 ## 0.2.0 · 2026-12-21
 
 - Public CCXT adapters for Kraken, Bitvavo and Coinbase Advanced.

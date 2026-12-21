@@ -1,6 +1,6 @@
 name: ro-cano
 x-app: &app
-  image: ro-cano:0.2.0
+  image: ro-cano:0.3.0
   build: .
   restart: unless-stopped
   depends_on:

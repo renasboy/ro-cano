@@ -59,3 +59,17 @@ does not guarantee safety. Compare on unseen dates as well as the training perio
 These are candle-based calculations. VWAP is an approximation using candle
 typical prices. Wilder RSI depends on the selected history length. All helper
 values exclude future candles.
+
+## Compare versions and simulated costs (0.3)
+
+`./bin/ro-cano backtest-compare my_first_algo,boring_but_safe --minutes 300 --capital 1000 --slippage-bps 10`
+
+Compare net return, drawdown, fees and actual simulated trades. A higher fee or
+slippage sensitivity test can expose a strategy that relies on very small
+price movements. Do not select a strategy solely on its in-sample return.
+The fee and slippage model is identical in paper trading and replay, unless
+you override the parameters for the replay.
+
+Additional helper fields are bot.slippage_bps, bot.fees_paid and
+bot.realized_profit. The estimated break-even, position profit and percentage
+now account for both sale fee and slippage. No private exchange keys are used.

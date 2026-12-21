@@ -64,7 +64,42 @@ whole import. Existing candles are preserved, and missing minutes remain
 missing. Import only trusted verified downloads for that market.
 Do not import demo data into a real market. A previous pending paper
 decision expires if its next candle's execution minute is missed, including
-during a listener outage. There is no automated archive downloader yet.
+during a listener outage.
+
+### Historical download
+
+Bitvavo and Coinbase support bounded paginated public requests. After selecting
+the matching market in etc/ro-cano.toml, run for example:
+
+```sh
+./bin/ro-cano history-download bitvavo:BTC/EUR --start 2026-10-01 --end 2026-10-08
+./bin/ro-cano history-download bitvavo:BTC/EUR --minutes 300
+./bin/ro-cano history-status
+```
+
+Use dates or ISO timestamps with minute resolution. Dates without a timezone
+are interpreted in UTC. Imports cover candles whose close is after start and at
+or before end. Each successful page commits separately, so retrying the same
+range after a network error is safe. The final JSON reports missing minutes.
+No missing candles are invented, including no-trade intervals.
+
+Kraken's REST API is limited to the latest 720 candles. For recent data use
+`./bin/ro-cano history-download kraken:BTC/EUR --minutes 300`. For older
+history, download the official [Kraken OHLCVT archive](https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data)
+to your workstation (full archives are very large). Extract the exact BTC/EUR
+one-minute CSV, confirm its symbol and interval from the archive filename, and
+transfer it to your server. Import the original headerless seven-column CSV
+with the dedicated parser. It converts OPEN seconds to CLOSE seconds:
+
+```sh
+./bin/ro-cano history-import kraken:BTC/EUR --format kraken < /path/to/one-minute.csv
+```
+
+Do not load other intervals or pairs. Earlier data may contain gaps that block
+a backtest. The parser does not fetch the multi-gigabyte ZIP archive itself.
+Public API connectivity and archive files still need checking on your server.
+
+## Paper execution and backtesting
 
 Pause or resume with `./bin/ro-cano pause my_first_algo` and
 `./bin/ro-cano resume my_first_algo`. These affect one paper session.
@@ -72,17 +107,44 @@ Status shows the latest decision, not a process health check. Look at its timest
 A short gap at startup is normal. After changing strategy names old sessions may
 still show in status. Only the configured runner makes new decisions.
 
-Replay retained candles with `./bin/ro-cano backtest my_first_algo --minutes 120`
-or `./bin/ro-cano backtest my_first_algo --start 2026-10-01 --end 2026-10-05`.
-Dates are UTC boundaries. Include extra warmup history before the first date.
-Limit 366 days. Start small on a low-memory host. A full year at 10080 bars
-per decision is expensive. Example demo seed gives 360 minutes after warmup.
-Drawdown uses peak equity. Buy-and-hold includes entry fee. Neither result
-deducts a final liquidation fee for unsold units. Reports remain in PostgreSQL.
+Replay retained candles and compare strategies on identical data.
+
+```sh
+./bin/ro-cano backtest my_first_algo --minutes 120
+./bin/ro-cano backtest-compare my_first_algo,boring_but_safe --minutes 300 --capital 1000
+./bin/ro-cano backtest my_first_algo --start 2026-10-01 --end 2026-10-05 --lookback 180 --fee 0.004 --slippage-bps 10
+```
+
+The optional lookback, capital, commission and slippage overrides apply only
+to the backtest. Default values come from the server configuration. Reports
+record parameters, algorithm revision, date range and results in PostgreSQL.
+Include sufficient warmup history before the first date. Limit 366 days and
+ten distinct strategies per comparison. Start with a small range, especially
+for strategies repeatedly computing long indicators. Demo seed supplies 360
+minutes after warmup. The replay uses a read-only historical window and never
+exposes the next candle to a strategy.
+
+Paper and backtest share one fill policy. It applies adverse price slippage to
+the next open and deducts simulated quote-currency fees. The defaults are 5
+basis points (0.05%) slippage per fill and a minimum quote notional of 5.
+Override them by adding keys from etc/paper.example.toml to etc/ro-cano.toml.
+The buy percentage includes fees within available cash; sells reduce the
+position by the requested percentage. A minimum-sized order is rejected
+without changing balances. This is a market-fill approximation. It does not
+simulate order queues, variable spread, partial fills or exchange-specific
+precision. No live orders.
+
+Equity is marked at the latest close, before hypothetical liquidation costs.
+Liquidation value estimates the result after selling all remaining units
+including fee and slippage. Net return and buy-and-hold both use liquidation
+value. Drawdown uses peak marked equity. Sell wins and losses use
+proportional cost basis, so a partial sale is one observation. Profit factor
+is null if there are no losing sells. Exposure is the percentage of bars with
+units held after the simulated fill. Results are not evidence of future profit.
 
 Optional Telegram alerts use TELEGRAM_TOKEN and TELEGRAM_CHAT in .env.
 Recreate executor after editing. Only the executor receives them. Falling
-below minimum_value in combined cash and marked units net of sale fee pauses
+below minimum_value in combined cash and marked units net of sale fee and simulated slippage pauses
 the session even if Telegram fails. Delivery is best effort. Never give these
 containers exchange credentials.
 

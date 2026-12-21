@@ -26,3 +26,15 @@
    Wilder RSI explicitly to avoid changing existing strategy signals.
 8. Expire stale pending decisions in the paper executor. Include framework
    code in the session revision so execution changes are visible in Grafana.
+
+## 0.3.0
+
+9. Use explicit time windows for public historical downloads with bounded
+   pagination and per-page commits. Use Kraken's official archive parser for
+   data beyond its recent REST limit.
+10. Share a paper-fill policy between paper execution and replay. Use adverse
+    configurable slippage and minimum notional. Keep an estimate of liquidation
+    value separate from marked equity. Use read-only historical windows.
+11. Implement a decimal, offline spot limit-order planning and reconciliation
+    contract. Do not wire private APIs until durable order intents and
+    exchange-specific tests are ready.

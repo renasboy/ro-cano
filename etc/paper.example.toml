@@ -1,0 +1,4 @@
+# Optional keys to copy to ro-cano.toml. No real orders are placed.
+# Defaults when omitted.
+slippage_bps = 5
+minimum_order_value = 5.0

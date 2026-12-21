@@ -1,0 +1,14 @@
+digraph {
+ graph [bgcolor="#f5f8fc",pad=.35,ranksep=.5]
+ node [shape=box,style="filled,rounded",fillcolor="#153255",fontcolor=white,fontname="Helvetica",margin=".2,.13"]
+ edge [color="#45778f",fontname="Helvetica",fontsize=11]
+ "Decimal order plan" -> "Persist ID and reserve funds" [style=dashed]
+ "Persist ID and reserve funds" -> "Send once" [style=dashed]
+ "Send once" -> "Read order state" [style=dashed]
+ "Read order state" -> "Open / partially filled"
+ "Read order state" -> "Filled / cancelled / rejected"
+ "Read order state" -> "Unknown — suspend" [label="ambiguous"]
+ "Open / partially filled" -> "Read order state"
+ "Unknown — suspend" -> "Reconcile by client or exchange ID" [style=dashed]
+ "Reconcile by client or exchange ID" -> "Read order state" [style=dashed]
+}

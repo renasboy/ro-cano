@@ -1,4 +1,4 @@
-# Ro Cano · v0.2.0
+# Ro Cano · v0.3.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Edit a single Python
 function, replay a period and inspect decisions in Grafana. No private exchange
@@ -29,7 +29,7 @@ Open http://localhost:3300/grafana/ with admin and the value printed by
 (`ssh -L 3300:127.0.0.1:3300 user@server`). Do not share .env. Keep a backup.
 For the existing HTTPS site follow [operations](docs/operations.md).
 
-## Upgrade from 0.1.0
+## Upgrade from 0.1.0 or 0.2.0
 
 Review local changes first. Existing database and Grafana volumes are preserved.
 The new helper revision starts a fresh paper session and retains prior sessions.

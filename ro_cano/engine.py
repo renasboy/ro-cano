@@ -1,11 +1,14 @@
 """One causal decision per closed minute. All money is simulated."""
 
 import runpy
+from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite, sin
 from pathlib import Path
 from statistics import fmean, pstdev
 from types import SimpleNamespace
+
+from .paper import PaperPolicy
 
 
 @dataclass(frozen=True)
@@ -67,6 +70,8 @@ class Wallet:
     cost: float = 0.0
     last_action: str = "hold"
     last_trade_price: float = 0.0
+    fees_paid: float = 0.0
+    realized_profit: float = 0.0
 
     def fill(self, d, price, fee):
         d.validate()
@@ -89,20 +94,44 @@ class Wallet:
         return True
 
 
+class Window(Sequence):
+    """Read-only O(1) window over a stored time series."""
+
+    def __init__(self, base, start, stop, close=False):
+        self.base, self.start, self.stop, self.close = base, start, stop, close
+
+    def __len__(self):
+        return self.stop - self.start
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self[i] for i in range(*index.indices(len(self)))]
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        b = self.base[self.start + index]
+        return b.close if self.close else b
+
+
 class Bot:
-    def __init__(self, bars, wallet, fee):
+    def __init__(self, bars, wallet, fee, slippage_bps=0):
         self.bars = bars
-        self.p = p = [b.close for b in bars]
+        self.p = p = Window(bars, 0, len(bars), close=True)
         self.price = p[-1]
         self.last_action = wallet.last_action
         self.last_trade_price = wallet.last_trade_price
         self.fee = fee
+        self.slippage_bps = slippage_bps
+        sale_factor = (1 - fee) * (1 - slippage_bps / 10000)
+        self.fees_paid = wallet.fees_paid
+        self.realized_profit = wallet.realized_profit
         self.profit_percentage = (
-            (self.price * (1 - fee) / (wallet.cost / wallet.units) - 1) * 100
+            (self.price * sale_factor / (wallet.cost / wallet.units) - 1) * 100
             if wallet.units
             else 0
         )
-        self.unrealized_profit = wallet.units * self.price * (1 - fee) - wallet.cost
+        self.unrealized_profit = wallet.units * self.price * sale_factor - wallet.cost
         self.balance = SimpleNamespace(
             base=wallet.units,
             quote=wallet.cash,
@@ -110,7 +139,7 @@ class Bot:
         )
         self.has_position = wallet.units > 0
         self.break_even_price = (
-            wallet.cost / wallet.units / (1 - fee) if wallet.units else 0
+            wallet.cost / wallet.units / sale_factor if wallet.units else 0
         )
         self.rsi = self.get_rsi()
         s = p[-180:]
@@ -243,8 +272,8 @@ class Bot:
         return Decision("hold", 0, reason)
 
 
-def decide(fn, bars, wallet, fee):
-    bot = Bot(bars, wallet, fee)
+def decide(fn, bars, wallet, fee, slippage_bps=0):
+    bot = Bot(bars, wallet, fee, slippage_bps)
     result = fn(bot)
     if result is None:
         result = bot.hold()
@@ -253,26 +282,82 @@ def decide(fn, bars, wallet, fee):
     return result.validate(), bot
 
 
-def replay(fn, bars, capital, fee, lookback=180):
+def replay(
+    fn,
+    bars,
+    capital,
+    fee,
+    lookback=180,
+    *,
+    slippage_bps=0,
+    minimum_order_value=0,
+    minimum_value=0,
+):
+    """Replay closed bars; decisions use data through the previous close."""
     if not isinstance(lookback, int) or lookback < 180:
         raise ValueError("Lookback must be at least 180 minutes")
-    if any(b.t - a.t != 60 for a, b in zip(bars, bars[1:])):
-        raise ValueError("History gap / Dati mancanti")
-    w = Wallet(capital)
-    count = 0
-    peak = capital
-    drawdown = 0
-    for i in range(lookback, len(bars)):
-        d, _ = decide(fn, bars[i - lookback : i], w, fee)
-        count += w.fill(d, bars[i].open, fee)
-        equity = w.cash + w.units * bars[i].close
-        peak = max(peak, equity)
-        drawdown = max(drawdown, 1 - equity / peak)
+    if not isfinite(capital) or capital <= 0 or not 0 <= minimum_value < float("inf"):
+        raise ValueError("Invalid capital or minimum portfolio value")
     if len(bars) <= lookback:
         raise ValueError("Insufficient history / Dati insufficienti")
+    if any(b.t - a.t != 60 for a, b in zip(bars, bars[1:])):
+        raise ValueError("History gap / Dati mancanti")
+    policy = PaperPolicy(fee, slippage_bps, minimum_order_value)
+    w = Wallet(capital)
+    count = buys = sells = wins = losses = 0
+    gross_profit = gross_loss = 0.0
+    peak = capital
+    drawdown = 0
+    exposure = 0
+    paused = False
+    for i in range(lookback, len(bars)):
+        if not paused:
+            d, _ = decide(fn, Window(bars, i - lookback, i), w, fee, slippage_bps)
+            fill = policy.execute(w, d, bars[i].open)
+            if fill:
+                count += 1
+                if fill.side == "buy":
+                    buys += 1
+                else:
+                    sells += 1
+                    wins += fill.realized > 0
+                    losses += fill.realized < 0
+                    gross_profit += max(fill.realized, 0)
+                    gross_loss += max(-fill.realized, 0)
+        equity = w.cash + w.units * bars[i].close
+        paused = (
+            paused
+            or w.cash
+            + w.units * policy.adjusted_price(bars[i].close, "sell") * (1 - fee)
+            < minimum_value
+        )
+        exposure += w.units > 0
+        peak = max(peak, equity)
+        drawdown = max(drawdown, 1 - equity / peak)
+    liquidation = w.cash + w.units * policy.adjusted_price(bars[-1].close, "sell") * (
+        1 - fee
+    )
+    baseline = capital / (policy.adjusted_price(bars[lookback].open, "buy") * (1 + fee))
+    baseline *= policy.adjusted_price(bars[-1].close, "sell") * (1 - fee)
     return dict(
         equity=round(equity, 2),
+        liquidation_value=round(liquidation, 2),
+        net_return_pct=round((liquidation / capital - 1) * 100, 4),
         fills=count,
+        buys=buys,
+        sells=sells,
+        profitable_sells=wins,
+        losing_sells=losses,
+        realized_profit=round(w.realized_profit, 2),
+        fees_paid=round(w.fees_paid, 2),
+        profit_factor=round(gross_profit / gross_loss, 4) if gross_loss else None,
+        exposure_pct=round(100 * exposure / (len(bars) - lookback), 2),
+        paused=paused,
         drawdown_pct=round(100 * drawdown, 2),
-        buy_hold=round(capital * bars[-1].close / bars[lookback].open / (1 + fee), 2),
+        buy_hold=round(baseline, 2),
+        capital=capital,
+        fee=fee,
+        slippage_bps=slippage_bps,
+        minimum_order_value=minimum_order_value,
+        minimum_value=minimum_value,
     )

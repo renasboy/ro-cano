@@ -22,3 +22,20 @@ transition must wait until reconciliation confirms no open order and no position
 
 The images come from the matching DOT sources. Regenerate with
 `for f in docs/images/*.dot; do dot -Tsvg "$f" > "${f%.dot}.svg"; done`.
+
+## Live order contract (future)
+
+![Order planning and reconciliation](images/order-reconciliation.svg)
+
+In order-reconciliation.svg, solid arrows describe the tested pure state
+normalization contract. Dashed arrows require future database-backed
+reservation and exchange integration. ro_cano/orders.py offers decimal
+limit-order planning using loaded CCXT market precision and minimum/maximum
+limits, and reconciliation of known client or exchange order IDs. An uncertain
+response remains unresolved, including a timeout, unexpected ID, inconsistent
+amount or regressing fill. A cancelled order can contain a partial fill.
+
+This module never submits or cancels an order. The paper executor still uses
+ro_cano/paper.py. Live execution will require account-specific credentials,
+durable intents and reservations, actual fee currency handling, exchange
+contract tests and explicit approval. No real orders can be placed in 0.3.

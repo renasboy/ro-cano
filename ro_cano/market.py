@@ -34,6 +34,10 @@ def candle(t, values):
 def fetch_closed(source, symbol, now):
     """CCXT timestamps denote the OPEN of a candle. Store its CLOSE."""
     rows = client(source).fetch_ohlcv(symbol, "1m", limit=LIMITS[source])
+    return normalize_closed(rows, now)
+
+
+def normalize_closed(rows, now):
     closed = {}
     for stamp, *values in rows:
         if isinstance(stamp, bool) or not isinstance(stamp, int) or stamp % 60000:
@@ -61,5 +65,59 @@ def csv_candles(stream, now):
             b = candle(t, row[1:])
         except (ValueError, TypeError, IndexError, OverflowError) as e:
             raise ValueError(f"CSV line {line}: {e}") from e
+        prev = t
+        yield b
+
+
+def download_windows(source, symbol, start, end, now):
+    """Yield (start, end, bars) pages for closed minutes in (start, end].
+
+    Explicit bounded windows never advance based on the last returned candle,
+    so empty or sparse pages cannot loop forever or silently skip a date range.
+    """
+    if source not in LIMITS:
+        raise ValueError("Select a supported public exchange")
+    if not (0 < start < end <= now and start % 60 == end % 60 == 0):
+        raise ValueError("Use increasing, closed UTC minute boundaries")
+    if end - start > 366 * 86400:
+        raise ValueError("Download at most 366 days at a time")
+    if source == "kraken":
+        if start < now - (LIMITS[source] - 1) * 60:
+            raise ValueError(
+                "Kraken REST returns recent history only. Import official OHLCVT archive instead."
+            )
+        rows = fetch_closed(source, symbol, now)
+        yield start, end, [b for b in rows if start < b.t <= end]
+        return
+    # Reserve one slot for exchanges with inclusive end bounds.
+    step = (LIMITS[source] - 1) * 60
+    exchange = client(source)
+    for lower in range(start, end, step):
+        upper = min(lower + step, end)
+        limit = (upper - lower) // 60 + 1
+        raw = exchange.fetch_ohlcv(
+            symbol,
+            "1m",
+            since=lower * 1000,
+            limit=limit,
+            params={"until": upper * 1000},
+        )
+        bars = normalize_closed(raw, upper)
+        yield lower, upper, [b for b in bars if lower < b.t <= upper]
+
+
+def kraken_archive_candles(stream, now):
+    """Headerless Kraken OHLCVT 1-minute CSV: opening seconds, OHLCV, trade count."""
+    prev = 0
+    for line, row in enumerate(csv.reader(stream), 1):
+        try:
+            if len(row) != 7:
+                raise ValueError("expected timestamp,open,high,low,close,volume,trades")
+            t = int(row[0]) + 60
+            if int(row[6]) < 0 or not prev < t <= now:
+                raise ValueError("invalid trade count or candle timestamp")
+            b = candle(t, row[1:6])
+        except (ValueError, TypeError, IndexError, OverflowError) as e:
+            raise ValueError(f"Kraken archive line {line}: {e}") from e
         prev = t
         yield b

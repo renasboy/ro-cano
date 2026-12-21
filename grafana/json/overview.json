@@ -27,7 +27,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select id, market, strategy, paused, side, round(equity::numeric,2) as equity, reason, left(revision,10) as revision from status",
+          "rawSql": "select id, market, strategy, paused, side, round(equity::numeric,2) as equity, round((wallet->>'fees_paid')::numeric,2) as fees, round((wallet->>'realized_profit')::numeric,2) as realized_profit, reason, left(revision,10) as revision from status",
           "format": "table",
           "datasource": {
             "type": "postgres",
@@ -189,7 +189,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select created,market,strategy,result::text from reports order by created desc limit 20",
+          "rawSql": "select created,market,strategy,left(revision,10) as revision,(result->>'equity')::numeric as equity,(result->>'liquidation_value')::numeric as liquidation_value,(result->>'net_return_pct')::numeric as return_pct,(result->>'fees_paid')::numeric as fees,(result->>'drawdown_pct')::numeric as drawdown_pct,(result->>'buy_hold')::numeric as buy_hold,(result->>'fills')::int as fills,(result->>'slippage_bps')::numeric as slippage_bps from reports order by created desc limit 30",
           "format": "table",
           "datasource": {
             "type": "postgres",

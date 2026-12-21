@@ -68,3 +68,19 @@ algo/boring_but_safe.py per un esempio. Il nome non garantisce sicurezza.
 | bot.profit_percentage, bot.unrealized_profit | Rendimento e profitto stimati sulla posizione corrente al netto della commissione di vendita |
 
 Il calcolo usa solo candele già chiuse.
+
+## Confrontare gli algoritmi (0.3)
+
+```sh
+./bin/ro-cano backtest-compare my_first_algo,boring_but_safe --minutes 300 --capital 1000 --slippage-bps 10
+```
+
+Confronta rendimento netto, perdita massima (drawdown), commissioni e operazioni
+simulate sullo stesso periodo. Lo slippage di 10 punti base corrisponde allo
+0,10% del prezzo per operazione e peggiora il prezzo di esecuzione. Il risultato
+non garantisce guadagni futuri. La simulazione non considera la coda degli
+ordini o esecuzioni parziali.
+
+bot.slippage_bps indica lo slippage simulato, bot.fees_paid le commissioni
+accumulate e bot.realized_profit il profitto realizzato. Il prezzo di pareggio
+e il profitto della posizione includono commissione e slippage della vendita.
