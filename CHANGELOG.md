@@ -3,8 +3,9 @@
 ## 0.3.0 · 2026-12-21
 
 - Deployment follow-up: use the official Alpine-based Grafana image at the same
-  version. Keep PostgreSQL on Debian to preserve existing database collation
-  behavior and Python on Debian slim.
+  version and the official PostgreSQL 17 Alpine image. Reinitialize the
+  disposable preview database when switching from Debian. Keep Python on
+  Debian slim for native dependency wheel compatibility.
 
 - Bounded public historical downloads and native Kraken OHLCVT CSV import.
 - Shared paper-fill model with simulated slippage, minimum notional, net fees,

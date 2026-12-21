@@ -11,27 +11,39 @@ outside the checkout and store backups privately. Check free disk before long ru
 
 ## Container image footprint
 
-Grafana uses the official Alpine-based image to reduce disk and download
-footprint. The same pinned application image is shared by the listener,
-runner and executor; layers are stored once. Python uses Debian slim.
-PostgreSQL stays on Debian Bookworm because changing the database image to
-Alpine changes libc and may affect database locale/collation compatibility.
-Use a separately initialized database and a tested logical restore if changing
-that base later. Docker image size does not measure runtime RAM use.
+Grafana and PostgreSQL use the official Alpine-based images to reduce disk
+and download footprint. The listener, runner and executor share one Python
+Debian slim image with pinned dependencies. Python stays on Debian slim for
+predictable compatibility with the native dependency wheels. Docker stores
+identical image layers once. Image size does not measure runtime RAM use.
 
-To apply the Grafana-only image change after updating the repository:
+### Clean reinstall from the previous Debian database image
+
+The initial Ro Cano installation is disposable. If you have already run the
+previous PostgreSQL Debian image, initialize a new Alpine database. The commands
+below **permanently delete all Ro Cano market data, paper sessions, backtests
+and Grafana customizations**, keeping the checkout and .env. They affect only
+this Compose project. Do not use them later on an installation you wish to
+preserve. Back up or logically export and restore valuable data first.
 
 ```sh
-docker compose pull grafana
-docker compose up -d --no-deps grafana
+git pull --ff-only
+docker compose down --volumes
+./bin/setup
 docker compose images
 docker system df
 ```
 
-The existing Grafana named volume is unchanged. Check login and dashboards.
-If satisfied, remove the old image with
-`docker image rm grafana/grafana:13.2.3-ubuntu` only if no other container
-uses it. Avoid pruning volumes or other projects' images.
+Check login and dashboards. If no other containers use the old images, you
+can optionally remove them with:
+
+```sh
+docker image rm grafana/grafana:13.2.3-ubuntu postgres:17-bookworm
+```
+
+Skip the reset on a fresh installation. Do not globally prune Docker volumes.
+Changing a live PostgreSQL installation between glibc and musl requires a
+tested logical restore because of locale and collation compatibility.
 
 ## Data
 

@@ -25,7 +25,7 @@ x-app: &app
       max-file: "3"
 services:
   db:
-    image: postgres:17-bookworm
+    image: postgres:17-alpine
     restart: unless-stopped
     logging: *logs
     environment:

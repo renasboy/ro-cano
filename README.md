@@ -31,7 +31,9 @@ For the existing HTTPS site follow [operations](docs/operations.md).
 
 ## Upgrade from 0.1.0 or 0.2.0
 
-Review local changes first. Existing database and Grafana volumes are preserved.
+Review local changes first. If you installed the previous PostgreSQL Debian
+image, use the [clean reinstall instructions](docs/operations.md#clean-reinstall-from-the-previous-debian-database-image)
+for the disposable preview. Otherwise normal upgrades preserve the named volumes.
 The new helper revision starts a fresh paper session and retains prior sessions.
 There is no database schema change.
 
