@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 # The operator's Docker access is the migration authority. App containers
 # never receive postgres admin credentials. No destructive migration here.
 {
-  cat deploy/migrations/004.sql deploy/migrations/005.sql deploy/migrations/006.sql deploy/migrations/007.sql deploy/migrations/008.sql deploy/account-role.sql deploy/execution-role.sql
+  cat deploy/migrations/004.sql deploy/migrations/005.sql deploy/migrations/006.sql deploy/migrations/007.sql deploy/migrations/008.sql deploy/migrations/009.sql deploy/account-role.sql deploy/execution-role.sql
   printf '%s\n' 'GRANT SELECT, INSERT, UPDATE, DELETE ON paper_orders TO worker;' \
     'GRANT SELECT ON paper_orders, schema_versions TO observer;' \
     'GRANT SELECT ON schema_versions TO worker;' \

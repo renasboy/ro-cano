@@ -32,11 +32,13 @@ docker compose build runner
 # Validate without database secrets, access to the host repository, or network.
 image=$(docker compose config --images | grep '^ro-cano:' | sort -u)
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" \
+  -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc:/app/etc:ro" \
   --entrypoint ruff "$image" check ro_cano tests algo
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" \
   --entrypoint python "$image" -m unittest discover -s tests
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc:/app/etc:ro" "$image" check "${STRATEGY:-my_first_algo}" --all
 docker compose up -d --wait --wait-timeout 120 --no-build db
 ./bin/migrate
 docker compose up -d --wait --wait-timeout 180 --no-build

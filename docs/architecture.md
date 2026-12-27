@@ -4,16 +4,18 @@
 
 In architecture.svg, the listener writes synthetic or public Kraken, Bitvavo or Coinbase one-minute
 OHLCV candles. The key is source, pair and UTC close time. Missing or stale bars
-block decisions. The runner reads a contiguous window and the current wallet.
+block decisions. The runner supervises one process per [configured strategy](runners.md).
+Each worker reads its own contiguous window and wallet. The shared executor
+uses the settings stored with that session, not the current configuration.
 A unique session and timestamp key blocks duplicate decisions. Each new decision
 waits until the executor settles the previous one. The executor locks pending
-rows and updates wallet and fill status in one transaction. Skipped bars or a
+rows and updates wallet and fill status in a separate transaction per session. Skipped bars or a
 pause prevent the pending fill. The runner skips missed decisions after downtime.
 Database restart recovery uses the same session if the revision matches.
 
 ![Testing and approval](images/promotion.svg)
 
-In promotion.svg, the [review workflow](reviews.md) uses one window of
+In promotion.svg, the single-runner [review workflow](reviews.md) uses one window of
 closed candles for two isolated replays. The report pins the framework, image
 and strategy pair. Comparison never deploys. Explicit approval checks the
 current baseline and candidate again before a paper restart. The dashed path

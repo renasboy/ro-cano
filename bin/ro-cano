@@ -9,9 +9,9 @@ case "${1:-}" in
       echo 'Correggi gli errori indicati da Ruff nel file e alla riga specificati.' >&2
       exit 1
     fi
-    exec docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" "$image" "$@";;
+    exec docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc:/app/etc:ro" "$image" "$@";;
  history-import) exec docker compose run -T --rm --no-deps runner "$@" ;;
  status|orders|pause|resume|backtest|backtest-compare|cleanup|history-status|history-download) ;;
- *) echo 'Usage: bin/ro-cano rehearse [SCENARIO] | recover ID | rehearsals | status | orders | pause NAME | resume NAME | check NAME [--it] | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | history-status | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
+ *) echo 'Usage: bin/ro-cano rehearse [SCENARIO] | recover ID | rehearsals | status | orders [NAME] | pause NAME | resume NAME | check NAME [--it] | check --all | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | history-status | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
 esac
 docker compose run --rm --no-deps runner "$@"

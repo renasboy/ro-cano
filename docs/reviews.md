@@ -1,6 +1,6 @@
 # Review a strategy without changing the runner
 
-Use this on an installed Ro Cano server with the paper runner up and a
+Use this in single-runner mode, without `etc/runners.toml`, with the paper runner up and a
 clean nested `algo/` checkout. Run only trusted Python. The review does not
 need exchange credentials or a second persistent runner.
 

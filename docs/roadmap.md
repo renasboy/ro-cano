@@ -7,7 +7,7 @@ claim that live trading is production-ready.
 | Milestone | What to verify offline |
 | --- | --- |
 | 0.9 | Manual submission approvals expire. Stop invalidates previews. Recovery works while stopped. |
-| 0.10 | Run two paper strategies on the same candles. Wallets, settings and pauses stay independent across restarts. |
+| 0.10 | [Run two paper strategies](runners.md) on the same candles. Wallets, settings and pauses stay independent across restarts. |
 | 0.11 | Inspect and manage paper runners from a private interface. No public controls or exchange keys. |
 | 0.12 | Rehearse backup, restore, update checks, rollback and health alerts against a disposable database. |
 | 0.13 | Measure replay time, storage and resource use. Tune only measured bottlenecks. |

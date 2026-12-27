@@ -124,3 +124,11 @@ a Kraken di verificare i dati senza eseguire l'ordine. Sostituisci QUANTITÀ
 con il numero di BTC e PREZZO con il prezzo in euro. Per una vendita
 usa `sell`. Per la configurazione e il recupero consulta la [guida](execution.md).
 Se manca la conferma di un ordine reale, non ripetere l'invio.
+
+## Due strategie in simulazione (0.10)
+
+Copia `etc/runners.example.toml` in `etc/runners.toml` solo se il file non
+esiste già. Verifica le strategie con `./bin/ro-cano check --all` e riavvia
+i servizi come indicato nella [guida](runners.md). Ogni strategia ha un
+portafoglio simulato indipendente. `./bin/ro-cano pause my_first_algo`
+sospende solo quella strategia. Controlla entrambe con `./bin/ro-cano status`.

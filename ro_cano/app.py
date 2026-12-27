@@ -23,45 +23,46 @@ from .market import (
     fetch_closed,
     kraken_archive_candles,
 )
-from .paper import PaperPolicy
-from .risk import RiskPolicy, RiskState, liquidation_value
+from .profiles import Profile, profiles
+from .risk import RiskState, liquidation_value
 
-config = Path("etc/ro-cano.toml").read_bytes()
-cfg = tomllib.loads(config.decode())
+cfg = tomllib.loads(Path("etc/ro-cano.toml").read_text())
 source = cfg["source"]
 market = source + " " + cfg["symbol"]
-n = cfg["lookback"]
-fee = cfg["fee"]
-capital = cfg["capital"]
-policy = PaperPolicy(fee, cfg.get("slippage_bps", 5), cfg.get("minimum_order_value", 5))
-risk = RiskPolicy(
-    cfg["minimum_value"],
-    cfg.get("max_drawdown_pct", 30),
-    cfg.get("max_daily_loss_pct", 5),
-    cfg.get("max_buy_percentage", 100),
-    cfg.get("max_buy_value"),
+runner_file = Path("etc/runners.toml")
+default, configured = profiles(
+    cfg, tomllib.loads(runner_file.read_text()) if runner_file.exists() else None
 )
-
+n = default.lookback
 if (
     source not in ("demo", *LIMITS)
-    or not 180 <= n <= 43200
-    or not 0 <= fee < 1
-    or not 0 < capital < float("inf")
-    or not 0 < cfg["minimum_value"] < float("inf")
-    or not isinstance(n, int)
     or not isinstance(cfg["symbol"], str)
     or not cfg["symbol"]
-    or cfg["retention_days"] < max(8, n / 1440 + 1)
+    or type(cfg["retention_days"]) is not int
 ):
     raise ValueError("Check etc/ro-cano.toml")
+
+
+def selected(name):
+    return configured or {name: default}
+
+
+def profile(name):
+    return configured.get(name, default)
 
 
 def revision(name):
     if not name.isidentifier():
         raise ValueError("Invalid strategy name")
     digest = hashlib.sha256(
-        config + name.encode() + Path("algo/API_VERSION").read_bytes()
+        market.encode()
+        + b"\0"
+        + name.encode()
+        + b"\0"
+        + Path("algo/API_VERSION").read_bytes()
     )
+    # Only the effective settings of this strategy can change its revision.
+    digest.update(json.dumps(profile(name).stored(), sort_keys=True).encode())
     # Strategies can import their own Python modules; hash all source files
     # rather than silently reusing a session after a dependency changes.
     for path in sorted(Path("algo").rglob("*.py")):
@@ -100,9 +101,12 @@ def ingest(db, now):
         last = db.execute(
             "select max(t) from candles where market=%s", (market,)
         ).fetchone()[0]
+        warmup = max((p.lookback for p in configured.values()), default=n)
         rows = (
             demo(t)
-            for t in range(max(now - 60 * (n + 360), (last or 0) + 60), now + 1, 60)
+            for t in range(
+                max(now - 60 * (warmup + 360), (last or 0) + 60), now + 1, 60
+            )
         )
     else:
         rows = fetch_closed(source, cfg["symbol"], now)
@@ -139,54 +143,95 @@ def require_schema(db):
         raise SystemExit(
             "Run ./bin/setup or ./bin/migrate to initialize the database"
         ) from None
-    if version != 8:
+    if version != 9:
         raise SystemExit("Schema version mismatch; run ./bin/setup")
+
+
+def archive(db, sid):
+    cancel_pending(db, sid, "session_archived")
+    db.execute("update sessions set active=false where id=%s", (sid,))
 
 
 def session(db, name, rev):
     with db.transaction():
-        db.execute("select pg_advisory_xact_lock(hashtext(%s))", (market + name,))
+        db.execute("select pg_advisory_xact_lock(hashtext(%s))", (market,))
         row = db.execute(
-            "select id,revision,paused,pause_reason from sessions where active and market=%s and strategy=%s for update",
+            "select id,revision,paused,pause_reason,paper_settings from sessions where active and market=%s and strategy=%s for update",
             (market, name),
         ).fetchone()
-        if row and row[1] == rev:
+        settings = profile(name)
+        if row and row[1] == rev and row[4] == settings.stored():
             return row[0]
         if row:
-            cancel_pending(db, row[0], "session_archived")
-            db.execute("update sessions set active=false where id=%s", (row[0],))
+            archive(db, row[0])
         return db.execute(
-            "insert into sessions(market,strategy,revision,wallet,paused,pause_reason) values(%s,%s,%s,%s,%s,%s) returning id",
+            "insert into sessions(market,strategy,revision,wallet,paused,pause_reason,paper_settings) values(%s,%s,%s,%s,%s,%s,%s) returning id",
             (
                 market,
                 name,
                 rev,
-                Jsonb(asdict(Wallet(capital))),
+                Jsonb(asdict(Wallet(settings.capital))),
                 bool(row and row[2]),
                 row[3] if row and row[2] else None,
+                Jsonb(settings.stored()),
             ),
         ).fetchone()[0]
+
+
+def register(db, name):
+    """Validate all modules first, then switch the entire market roster atomically."""
+    names = selected(name)
+    revisions = {}
+    for strategy in names:
+        load(strategy)
+        revisions[strategy] = revision(strategy)
+    with db.transaction():
+        db.execute("select pg_advisory_xact_lock(hashtext(%s))", (market,))
+        for sid, strategy in db.execute(
+            "select id,strategy from sessions where active and market=%s order by id for update",
+            (market,),
+        ).fetchall():
+            if strategy not in names:
+                archive(db, sid)
+        return {key: session(db, key, rev) for key, rev in revisions.items()}
 
 
 def run(db, sid, fn, now):
     with db.transaction():
         row = db.execute(
-            "select wallet from sessions where id=%s and active and not paused for update",
+            """select wallet,paper_settings,paused,worker_seen_at is null or
+            worker_seen_at < clock_timestamp()-interval '15 seconds'
+            from sessions where id=%s and active for update""",
             (sid,),
         ).fetchone()
+        if not row or row[1] is None:
+            return False
+        if row[3]:
+            db.execute(
+                "update sessions set worker_seen_at=clock_timestamp() where id=%s",
+                (sid,),
+            )
         if (
-            not row
+            row[2]
             or db.execute(
                 "select 1 from decisions where session_id=%s and (t>=%s or not processed) limit 1",
                 (sid, now),
             ).fetchone()
         ):
             return
+        settings = Profile.restore(row[1])
+        n = settings.lookback
         bars = history(db, n, now)
         if len(bars) != n or bars[-1].t != now or bars[0].t != now - 60 * (n - 1):
             print("Waiting for contiguous closed candles", market)
             return
-        d, b = decide(fn, bars, Wallet(**row[0]), fee, policy.slippage_bps)
+        d, b = decide(
+            fn,
+            bars,
+            Wallet(**row[0]),
+            settings.policy.fee,
+            settings.policy.slippage_bps,
+        )
         db.execute(
             "insert into decisions(session_id,t,side,pct,reason,rsi,histogram,equity) values(%s,%s,%s,%s,%s,%s,%s,%s)",
             (
@@ -226,124 +271,144 @@ def notify(message):
 
 
 def execute(db, now=None):
-    """Settle a paper intent once, persist the exact fill and risk state atomically."""
-    warnings = []
+    """A bad session must not roll back a peer's fill or hold its lock."""
+    if now is None:
+        now = db.execute(
+            "select max(t) from candles where market=%s", (market,)
+        ).fetchone()[0]
+    if now is None:
+        return
+    bar = db.execute(
+        "select o,c from candles where market=%s and t=%s", (market, now)
+    ).fetchone()
+    ids = db.execute(
+        "select id from sessions where active and market=%s and paper_settings is not null order by id",
+        (market,),
+    ).fetchall()
+    for (sid,) in ids:
+        try:
+            warning = settle(db, sid, now, bar)
+        except Exception:
+            print(f"Paper settlement failed for session {sid}", file=sys.stderr)
+            traceback.print_exc()
+            continue
+        if warning:
+            notify(warning)
+
+
+def settle(db, sid, now, bar):
     with db.transaction():
-        if now is None:
-            now = db.execute(
-                "select max(t) from candles where market=%s", (market,)
-            ).fetchone()[0]
-        if now is None:
-            return
-        bar = db.execute(
-            "select o,c from candles where market=%s and t=%s", (market, now)
+        row = db.execute(
+            """select wallet,strategy,paused,pause_reason,risk,paper_settings
+            from sessions where id=%s and active and market=%s for update skip locked""",
+            (sid, market),
         ).fetchone()
-        rows = db.execute(
-            "select id,wallet,strategy,paused,pause_reason,risk from sessions where active and market=%s order by id for update skip locked",
-            (market,),
+        if not row:
+            return
+        data, name, paused, pause_reason, risk_data, saved = row
+        settings = Profile.restore(saved)
+        policy, risk = settings.policy, settings.risk
+        w = Wallet(**data)
+        rs = RiskState(**risk_data)
+        prior = pause_reason
+        if paused:
+            cancel_pending(db, sid, "session_paused")
+            return
+        # The session lock serializes runner, operator, executor and archival.
+        pending = db.execute(
+            "select t,side,pct from decisions where session_id=%s and not processed order by t",
+            (sid,),
         ).fetchall()
-        for sid, data, name, paused, pause_reason, risk_data in rows:
-            w = Wallet(**data)
-            rs = RiskState(**risk_data)
-            prior = pause_reason
-            if paused:
-                cancel_pending(db, sid, "session_paused")
+        if not pending and (bar is None or rs.last_t >= now):
+            return
+        for t, side, pct in pending:
+            if t + 60 > now or (t + 60 == now and bar is None):
                 continue
-            # The session lock serializes runner, operator, executor and archival.
-            pending = db.execute(
-                "select t,side,pct from decisions where session_id=%s and not processed order by t",
-                (sid,),
-            ).fetchall()
-            if not pending and (bar is None or rs.last_t >= now):
-                continue
-            for t, side, pct in pending:
-                if t + 60 > now or (t + 60 == now and bar is None):
-                    continue
-                fill = None
-                if t + 60 < now:
-                    state, reason = "expired", "missed_execution_minute"
-                elif paused:
-                    state, reason = "cancelled", "risk_pause"
-                elif side == "hold":
-                    pause_reason = (
-                        risk.mark(rs, liquidation_value(w, bar[0], policy), t)
-                        if rs.last_t <= t
-                        else None
-                    )
-                    paused = bool(pause_reason)
-                    state, reason = "cancelled", "hold"
-                else:
-                    # Use next open before looking at its close.
-                    pause_reason = (
-                        risk.mark(rs, liquidation_value(w, bar[0], policy), t)
-                        if rs.last_t <= t
-                        else None
-                    )
-                    reason = pause_reason or risk.reject_buy(
-                        Decision(side, pct), w, fee
-                    )
-                    if reason is None:
-                        fill = policy.execute(w, Decision(side, pct), bar[0])
-                    state = "filled" if fill else "rejected"
-                    reason = (
-                        ""
-                        if fill
-                        else (reason or "insufficient_balance_or_minimum_notional")
-                    )
-                    if pause_reason:
-                        paused = True
-                if side != "hold":
-                    if not db.execute(
-                        """update paper_orders set state=%s,reason=%s,updated_at=now(),
-                        execution_t=%s,price=%s,amount=%s,notional=%s,fee=%s,realized=%s
-                        where session_id=%s and decision_t=%s and state='pending'""",
-                        (
-                            state,
-                            reason,
-                            now if fill else None,
-                            fill.price if fill else None,
-                            fill.amount if fill else None,
-                            fill.notional if fill else None,
-                            fill.fee if fill else None,
-                            fill.realized if fill else None,
-                            sid,
-                            t,
-                        ),
-                    ).rowcount:
-                        raise RuntimeError(
-                            "Missing or settled paper order for a pending decision"
-                        )
-                db.execute(
-                    "update decisions set processed=true,filled=%s where session_id=%s and t=%s",
-                    (bool(fill), sid, t),
+            fill = None
+            if t + 60 < now:
+                state, reason = "expired", "missed_execution_minute"
+            elif paused:
+                state, reason = "cancelled", "risk_pause"
+            elif side == "hold":
+                pause_reason = (
+                    risk.mark(rs, liquidation_value(w, bar[0], policy), t)
+                    if rs.last_t <= t
+                    else None
                 )
-            if bar and rs.last_t < now:
-                close_reason = risk.mark(rs, liquidation_value(w, bar[1], policy), now)
-                pause_reason = pause_reason or close_reason
-                paused = paused or bool(pause_reason)
-            if paused:
-                cancel_pending(db, sid, "risk_pause")
+                paused = bool(pause_reason)
+                state, reason = "cancelled", "hold"
+            else:
+                # Use next open before looking at its close.
+                pause_reason = (
+                    risk.mark(rs, liquidation_value(w, bar[0], policy), t)
+                    if rs.last_t <= t
+                    else None
+                )
+                reason = pause_reason or risk.reject_buy(
+                    Decision(side, pct), w, policy.fee
+                )
+                if reason is None:
+                    fill = policy.execute(w, Decision(side, pct), bar[0])
+                state = "filled" if fill else "rejected"
+                reason = (
+                    ""
+                    if fill
+                    else (reason or "insufficient_balance_or_minimum_notional")
+                )
+                if pause_reason:
+                    paused = True
+            if side != "hold":
+                if not db.execute(
+                    """update paper_orders set state=%s,reason=%s,updated_at=now(),
+                    execution_t=%s,price=%s,amount=%s,notional=%s,fee=%s,realized=%s
+                    where session_id=%s and decision_t=%s and state='pending'""",
+                    (
+                        state,
+                        reason,
+                        now if fill else None,
+                        fill.price if fill else None,
+                        fill.amount if fill else None,
+                        fill.notional if fill else None,
+                        fill.fee if fill else None,
+                        fill.realized if fill else None,
+                        sid,
+                        t,
+                    ),
+                ).rowcount:
+                    raise RuntimeError(
+                        "Missing or settled paper order for a pending decision"
+                    )
             db.execute(
-                "update sessions set wallet=%s,risk=%s,paused=%s,pause_reason=%s where id=%s",
-                (Jsonb(asdict(w)), Jsonb(asdict(rs)), paused, pause_reason, sid),
+                "update decisions set processed=true,filled=%s where session_id=%s and t=%s",
+                (bool(fill), sid, t),
             )
-            if pause_reason and not prior:
-                warnings.append(
-                    f"Ro Cano PAPER {name}: {pause_reason}. Trading paused."
-                )
-    for msg in warnings:
-        notify(msg)
+        if bar and rs.last_t < now:
+            close_reason = risk.mark(rs, liquidation_value(w, bar[1], policy), now)
+            pause_reason = pause_reason or close_reason
+            paused = paused or bool(pause_reason)
+        if paused:
+            cancel_pending(db, sid, "risk_pause")
+        db.execute(
+            "update sessions set wallet=%s,risk=%s,paused=%s,pause_reason=%s where id=%s",
+            (Jsonb(asdict(w)), Jsonb(asdict(rs)), paused, pause_reason, sid),
+        )
+        if pause_reason and not prior:
+            return f"Ro Cano PAPER {name}: {pause_reason}. Trading paused."
 
 
 def set_pause(db, name, paused, acknowledge=False):
     with db.transaction():
         row = db.execute(
-            "select id,paused,pause_reason,wallet from sessions where active and market=%s and strategy=%s for update",
+            "select id,paused,pause_reason,wallet,paper_settings from sessions where active and market=%s and strategy=%s for update",
             (market, name),
         ).fetchone()
         if not row:
             raise SystemExit("Unknown session")
-        sid, was_paused, reason, wallet = row
+        sid, was_paused, reason, wallet, saved = row
+        if saved is None:
+            raise SystemExit("Upgrade the runner before changing a legacy session")
+        settings = Profile.restore(saved)
+        policy, risk = settings.policy, settings.risk
         if paused:
             cancel_pending(db, sid, "operator_pause")
             db.execute(
@@ -376,11 +441,27 @@ def set_pause(db, name, paused, acknowledge=False):
             )
 
 
-def backtest(fn, bars, initial=capital, commission=fee, lookback=n, **overrides):
+def backtest(
+    fn,
+    bars,
+    initial=None,
+    commission=None,
+    lookback=None,
+    *,
+    settings=default,
+    **overrides,
+):
+    policy, risk = settings.policy, settings.risk
+    if initial is None:
+        initial = settings.capital
+    if commission is None:
+        commission = policy.fee
+    if lookback is None:
+        lookback = settings.lookback
     options = dict(
         slippage_bps=policy.slippage_bps,
         minimum_order_value=policy.minimum_order_value,
-        minimum_value=cfg["minimum_value"],
+        minimum_value=risk.minimum_value,
         risk_policy=risk,
     )
     options.update(overrides)
@@ -389,8 +470,13 @@ def backtest(fn, bars, initial=capital, commission=fee, lookback=n, **overrides)
 
 def check(name):
     fn = load(name)
-    size = n
-    print(name, backtest(fn, [demo(i * 60) for i in range(size + 90)]))
+    settings = profile(name)
+    print(
+        name,
+        backtest(
+            fn, [demo(i * 60) for i in range(settings.lookback + 90)], settings=settings
+        ),
+    )
 
 
 def utc_minute(value):
@@ -426,8 +512,11 @@ def main():
             "orders",
         ],
     )
-    p.add_argument("name", nargs="?", default="my_first_algo")
+    p.add_argument("name", nargs="?")
     p.add_argument("--it", action="store_true")
+    p.add_argument(
+        "--all", action="store_true", help="Check all configured paper strategies"
+    )
     p.add_argument("--start", type=utc_minute)
     p.add_argument("--end", type=utc_minute)
     p.add_argument("--minutes", type=int, default=300)
@@ -439,10 +528,15 @@ def main():
     p.add_argument("--ack-risk", action="store_true")
 
     a = p.parse_args()
-    cmd, name = a.cmd, a.name
+    cmd, name = a.cmd, a.name or "my_first_algo"
+    if cmd in ("pause", "resume") and a.name is None:
+        p.error("Specify the strategy to pause or resume")
+    if a.all and cmd != "check":
+        p.error("--all is only supported by check")
     if cmd == "check":
         try:
-            check(name)
+            for strategy in selected(name) if a.all else [name]:
+                check(strategy)
         except Exception:
             if a.it:
                 print(
@@ -455,18 +549,25 @@ def main():
     with psycopg.connect("", autocommit=True) as db:
         require_schema(db)
         if cmd == "status":
-            for row in db.execute("select row_to_json(status) from status"):
+            for row in db.execute(
+                """select row_to_json(s) from
+                (select status.*,sessions.paper_settings,sessions.worker_seen_at
+                 from status join sessions using(id) order by status.market,status.strategy) s"""
+            ):
                 print(json.dumps(row[0]))
             return
         if cmd in ("pause", "resume"):
+            if configured and name not in configured:
+                raise SystemExit("Select a configured paper strategy")
             set_pause(db, name, cmd == "pause", a.ack_risk)
             return
         if cmd == "orders":
             rows = db.execute(
                 """select row_to_json(o) from
             (select s.strategy,s.market,p.* from paper_orders p join sessions s on s.id=p.session_id
-            where s.market=%s order by p.decision_t desc limit 100) o""",
-                (market,),
+            where s.market=%s and (%s::text is null or s.strategy=%s)
+            order by p.decision_t desc, p.session_id limit 100) o""",
+                (market, a.name, a.name),
             )
             for row in rows:
                 print(json.dumps(row[0]))
@@ -565,7 +666,12 @@ def main():
             length = (end - a.start) // 60 if a.start is not None else a.minutes
             if not 1 <= length <= 527040:
                 raise SystemExit("Choose 1 minute to 366 days")
-            lookback = n if a.lookback is None else a.lookback
+            # Keep the scored window identical while allowing different warmups.
+            lookback = (
+                max(profile(item).lookback for item in names)
+                if a.lookback is None
+                else a.lookback
+            )
             if not 180 <= lookback <= 43200:
                 raise SystemExit("Lookback must be 180–43200 minutes")
             bars = history(db, lookback + length, end)
@@ -574,15 +680,18 @@ def main():
             options = {} if a.slippage_bps is None else {"slippage_bps": a.slippage_bps}
             results = []
             for item, fn, rev in functions:
+                settings = profile(item)
+                warmup = settings.lookback if a.lookback is None else a.lookback
                 result = backtest(
                     fn,
-                    bars,
-                    initial=capital if a.capital is None else a.capital,
-                    commission=fee if a.fee is None else a.fee,
-                    lookback=lookback,
+                    bars[lookback - warmup :],
+                    initial=a.capital,
+                    commission=a.fee,
+                    lookback=warmup,
+                    settings=settings,
                     **options,
                 )
-                result.update(start=end - length * 60, end=end, lookback=lookback)
+                result.update(start=end - length * 60, end=end, lookback=warmup)
                 results.append(dict(strategy=item, revision=rev, **result))
             with db.transaction():
                 for result in results:
@@ -597,8 +706,12 @@ def main():
             )
             return
         if cmd == "runner":
-            fn = load(name)
-            sid = session(db, name, revision(name))
+            from .workers import supervise
+
+            sessions = register(db, name)
+            db.close()
+            supervise(sessions)
+            return
         while True:
             now = int(time.time()) // 60 * 60
             if cmd == "listener":
@@ -607,9 +720,6 @@ def main():
                 except Exception:
                     traceback.print_exc()
                 time.sleep(20)
-            elif cmd == "runner":
-                run(db, sid, fn, now)
-                time.sleep(3)
             else:
                 execute(db, now)
                 time.sleep(2)

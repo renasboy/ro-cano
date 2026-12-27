@@ -169,6 +169,10 @@ def main():
         if cmd == "report":
             command.add_argument("target")
     args = parser.parse_args()
+    if app.configured:
+        raise ValueError(
+            "Git reviews require single-runner mode. Use backtest-compare."
+        )
     if args.cmd == "evaluate":
         print(encode(evaluate(sys.stdin.buffer.read(), args.strategy)))
     elif args.cmd == "fingerprint":

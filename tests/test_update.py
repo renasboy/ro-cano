@@ -127,6 +127,15 @@ esac
             self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
             self.assertFalse((root / "restarts").exists())
             env["FAIL_VALIDATION"] = "0"
+            roster = framework / "etc/runners.toml"
+            roster.write_text("[runners.my_first_algo]\n[runners.second]\n")
+            for mode in ("--auto", "--paper", "--compare", "--promote"):
+                blocked = update(mode, new)
+                self.assertNotEqual(blocked.returncode, 0)
+                self.assertIn("Multi-runner configuration", blocked.stdout)
+            self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
+            self.assertFalse((root / "restarts").exists())
+            roster.unlink()
             if review:
                 compared = update("--compare", new, "--minutes", "30")
                 self.assertEqual(

@@ -160,8 +160,9 @@ Public API connectivity and archive files still need checking on your server.
 Pause or resume with `./bin/ro-cano pause my_first_algo` and
 `./bin/ro-cano resume my_first_algo`. These affect one paper session.
 Status shows the latest decision, not a process health check. Look at its timestamp.
-A short gap at startup is normal. After changing strategy names old sessions may
-still show in status. Only the configured runner makes new decisions.
+A short gap at startup is normal. The runner archives deselected sessions for the
+current market. See [multiple paper strategies](runners.md) for per-strategy
+configuration, worker health and restart behavior.
 
 Replay retained candles and compare strategies on identical data.
 
@@ -172,7 +173,7 @@ Replay retained candles and compare strategies on identical data.
 ```
 
 The optional lookback, capital, commission and slippage overrides apply only
-to the backtest. Default values come from the server configuration. Reports
+to the backtest. Defaults come from each strategy profile or the server configuration. Reports
 record parameters, algorithm revision, date range and results in PostgreSQL.
 Include sufficient warmup history before the first date. Limit 366 days and
 ten distinct strategies per comparison. Start with a small range, especially
@@ -217,7 +218,7 @@ on the CLI over SSH. No web management endpoint is installed.
 
 ## Paper order ledger and risk controls
 
-Setup applies deploy/migrations/004.sql through 008.sql using the database administrator
+Setup applies deploy/migrations/004.sql through 009.sql using the database administrator
 inside the database container, then starts the application. This migration
 adds the paper order ledger, risk state and schema version without deleting data.
 Migration 005 adds the [private account audit](accounts.md) ledger.
@@ -228,6 +229,7 @@ This is a database password, not a Kraken credential. Do not remove the
 database volume or revert to an old schema after a submission.
 Migration 008 adds a stopped-by-default submission guard. Old previews cannot
 be submitted. Existing orders can still be synchronized.
+Migration 009 adds per-session settings and worker heartbeats.
 Old completed decisions do not acquire invented historic fill information.
 PostgreSQL and Grafana volumes remain intact for ordinary upgrades.
 
@@ -270,6 +272,8 @@ included in each new report.
 
 ## Updates
 
+Git strategy comparisons and activation require single-runner mode. With
+`etc/runners.toml` present, use `backtest-compare` and manual review instead.
 From a GitHub installation, run `./bin/update --check` to fetch and compare
 both repositories. For a review before activation see [paper comparisons](reviews.md).
 The separate direct path validates a trusted commit and applies it without a
