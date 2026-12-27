@@ -13,6 +13,11 @@ rows and updates wallet and fill status in a separate transaction per session. S
 pause prevent the pending fill. The runner skips missed decisions after downtime.
 Database restart recovery uses the same session if the revision matches.
 
+The optional [paper console](console.md) uses a separate database role and
+no strategy mounts. It reads a consistent snapshot of active sessions and
+recent orders. Its only writes go through a session-locked function that
+checks the displayed decision and allows manual pause or resume only.
+
 ![Testing and approval](images/promotion.svg)
 
 In promotion.svg, the single-runner [review workflow](reviews.md) uses one window of

@@ -213,8 +213,8 @@ security patches and restrict access to trusted users at the proxy. Set
 ROOT_URL=https://www.demofinance.com/grafana/ in .env, recreate Grafana with
 `docker compose up -d --force-recreate grafana`, include deploy/grafana.nginx
 inside the matching server block and check with nginx -t before reload.
-The root path is untouched. Database has no published port. Management stays
-on the CLI over SSH. No web management endpoint is installed.
+The root path is untouched. Database has no published port. Keep management off the public site. Use the CLI over SSH or the
+[private paper console](console.md) over a separate loopback SSH tunnel.
 
 ## Paper order ledger and risk controls
 
@@ -230,6 +230,8 @@ database volume or revert to an old schema after a submission.
 Migration 008 adds a stopped-by-default submission guard. Old previews cannot
 be submitted. Existing orders can still be synchronized.
 Migration 009 adds per-session settings and worker heartbeats.
+Setup also installs the restricted paper console views and controls. The new
+CONSOLE_PASSWORD is a database password, not a browser access code.
 Old completed decisions do not acquire invented historic fill information.
 PostgreSQL and Grafana volumes remain intact for ordinary upgrades.
 

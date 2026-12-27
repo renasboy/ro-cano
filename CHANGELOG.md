@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0 · 2026-12-27
+
+- Added an opt-in [private paper console](docs/console.md) with a per-start
+  access code, loopback publishing, recent orders and per-runner controls.
+- A separate database role can read paper views and pause or resume an active
+  session. The function refuses stale actions and risk overrides. No changes
+  to paper revision hashing or the core schema.
+- 87 tests passed with disposable PostgreSQL. Verified role isolation, an
+  independent fill and the HTTP workflow with JavaScript and a simulated DOM.
+  Docker startup and visual browser rendering were not verified.
+
 ## 0.10.0 · 2026-12-27
 
 - Optional [multiple paper runners](docs/runners.md) with one worker per

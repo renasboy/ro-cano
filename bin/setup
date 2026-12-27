@@ -15,13 +15,13 @@ if [ "$(git -C algo rev-parse HEAD^{tree})" != "$(cat algorithms.lock)" ]; then
 fi
 if [ ! -e .env ]; then
   (umask 077
-    for name in DB_PASSWORD WORKER_PASSWORD READER_PASSWORD GRAFANA_PASSWORD AUDIT_PASSWORD EXECUTION_PASSWORD; do
+    for name in DB_PASSWORD WORKER_PASSWORD READER_PASSWORD GRAFANA_PASSWORD AUDIT_PASSWORD EXECUTION_PASSWORD CONSOLE_PASSWORD; do
       password=$(openssl rand -hex 24)
       printf '%s=%s\n' "$name" "$password"
     done > .env)
 fi
 # Add missing role passwords without rotating existing credentials.
-for name in AUDIT_PASSWORD EXECUTION_PASSWORD; do
+for name in AUDIT_PASSWORD EXECUTION_PASSWORD CONSOLE_PASSWORD; do
   if ! grep -q "^$name=" .env; then
     password=$(openssl rand -hex 24)
     printf "\n%s=%s\n" "$name" "$password" >> .env

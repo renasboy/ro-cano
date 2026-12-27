@@ -110,3 +110,12 @@
     so an invalid order cannot roll back a different wallet's fill.
 26. Keep single-strategy mode as the default. Do not allow a single-strategy
     Git review to activate a shared checkout across multiple runners.
+
+## 0.11.0
+
+27. Use an opt-in console published on loopback only, with a temporary access
+    code and a dedicated database role. Keep it outside the worker fingerprint
+    so an interface upgrade alone doesn't discard a wallet.
+28. Limit controls to manual pause and resume. Lock the target session and
+    check the latest decision before applying either action. Risk acknowledgement
+    stays in the CLI. Never expose the account or execution ledgers.

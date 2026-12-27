@@ -53,6 +53,7 @@ one strategy without delaying a peer that needs less history.
 ./bin/ro-cano backtest-compare my_first_algo,boring_but_safe --minutes 300
 ```
 
+For the optional browser controls see the [private paper console](console.md).
 Status shows each wallet, pause reason, stored settings and last worker
 heartbeat. The heartbeat is not evidence that fresh market data is available.
 Check the latest candle with `history-status`. A pause cancels only the named

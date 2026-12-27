@@ -1,4 +1,4 @@
-# Ro Cano · v0.10.0
+# Ro Cano · v0.11.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Run one or more
 strategies, replay a period and inspect decisions in Grafana. Optional read-only
@@ -30,13 +30,17 @@ Open http://localhost:3300/grafana/ with admin and the value printed by
 (`ssh -L 3300:127.0.0.1:3300 user@server`). Do not share .env. Keep a backup.
 For the existing HTTPS site follow [operations](docs/operations.md).
 
-## Upgrade from 0.1.0–0.9.0
+For optional local controls, run `./bin/ro-cano console` and follow the
+[private console guide](docs/console.md). No exchange keys are needed.
+
+## Upgrade from 0.1.0–0.10.0
 
 Review local changes first. If you installed the previous PostgreSQL Debian
 image, use the [clean reinstall instructions](docs/operations.md#clean-reinstall-from-the-previous-debian-database-image)
 for the disposable preview. Otherwise normal upgrades preserve the named volumes.
-The framework revision starts a fresh paper session and retains prior sessions.
-Setup applies additive schema migrations 004–009 before starting the updated services.
+An upgrade that changes the paper revision starts a fresh session and retains prior
+sessions. The console-only upgrade from 0.10.0 preserves unchanged sessions. Setup
+applies migrations 004–009 and the restricted console role before starting services.
 
 ```sh
 git pull --ff-only
@@ -51,6 +55,7 @@ validate the selected pair. Use docker compose up -d for ordinary restarts.
 
 ## Guides
 
+- [Private paper console](docs/console.md)
 - [Multiple paper strategies](docs/runners.md)
 - [Cookbook](docs/cookbook.md) · [Ricettario italiano](docs/ricettario.md)
 - [Architecture and workflow](docs/architecture.md)

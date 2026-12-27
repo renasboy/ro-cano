@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ro Cano · Paper runners</title>
+  <link rel="stylesheet" href="/console.css">
+  <script defer src="/console.js"></script>
+</head>
+<body>
+  <header><strong>Ro Cano</strong><span>Paper trading</span><button id="lock" hidden>Lock</button></header>
+  <main>
+    <form id="login" autocomplete="off">
+      <h1>Paper runners</h1>
+      <label for="code">Access code from the console terminal</label>
+      <input id="code" type="password" required autocomplete="off" spellcheck="false">
+      <button class="primary">Open console</button>
+    </form>
+    <section id="dashboard" hidden>
+      <div class="line"><h1>Paper runners</h1><button id="refresh">Refresh</button></div>
+      <p id="updated"></p>
+      <div id="runners"></div>
+    </section>
+    <p id="message" role="status"></p>
+  </main>
+  <dialog id="confirm">
+    <h2 id="question"></h2>
+    <p id="consequence"></p>
+    <form method="dialog" class="line">
+      <button value="cancel" autofocus>Cancel</button>
+      <button class="primary" value="confirm" id="accept"></button>
+    </form>
+  </dialog>
+  <template id="runner">
+    <article>
+      <div class="line"><h2 class="name"></h2><span class="state"></span></div>
+      <p class="market"></p>
+      <dl class="wallet"></dl>
+      <p class="decision"></p>
+      <div class="line"><span class="pending"></span><button class="action"></button></div>
+      <details>
+        <summary>Settings and recent orders</summary>
+        <dl class="settings"></dl>
+        <div class="orders"></div>
+      </details>
+    </article>
+  </template>
+</body>
+</html>

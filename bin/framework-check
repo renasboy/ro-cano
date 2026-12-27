@@ -35,7 +35,7 @@ git -C algo archive HEAD | tar -xf - -C "$stage/algo"
 if find "$stage/algo" -type l | grep -q .; then echo 'Algorithm symlinks require manual review'; exit 1; fi
 # Use a dummy environment for Compose validation. Never pass production secrets
 # to unstarted candidate code. Candidate Dockerfiles must come from trusted Git.
-printf '%s\n' DB_PASSWORD=check WORKER_PASSWORD=check READER_PASSWORD=check AUDIT_PASSWORD=check EXECUTION_PASSWORD=check GRAFANA_PASSWORD=check > "$stage/.env"
+printf '%s\n' DB_PASSWORD=check WORKER_PASSWORD=check READER_PASSWORD=check AUDIT_PASSWORD=check EXECUTION_PASSWORD=check CONSOLE_PASSWORD=check GRAFANA_PASSWORD=check > "$stage/.env"
 docker compose --project-directory "$stage" --env-file "$stage/.env" -f "$stage/compose.yaml" config -q
 docker build -t "$image" "$stage"
 sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$stage/algo:/app/algo:ro" -v "$stage/etc:/app/etc:ro")
