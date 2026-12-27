@@ -102,3 +102,11 @@
 24. Count gross claimed notional across the installation by UTC day. Recheck
     both balance snapshots and block on open orders. Do not equate this with
     a portfolio reconciliation or promise an atomic exchange snapshot.
+
+## 0.10.0
+
+25. Keep one public candle feed and one paper executor, with a separate
+    process, settings snapshot and wallet per strategy. Settle by session
+    so an invalid order cannot roll back a different wallet's fill.
+26. Keep single-strategy mode as the default. Do not allow a single-strategy
+    Git review to activate a shared checkout across multiple runners.

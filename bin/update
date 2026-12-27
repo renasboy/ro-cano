@@ -28,6 +28,10 @@ case "$mode" in
   --paper|--compare|--promote) ;;
   *) echo 'Use --check, --compare [COMMIT], --promote REVIEW_ID, --paper COMMIT or --framework-check.'; exit 2 ;;
 esac
+if [[ -e etc/runners.toml ]]; then
+  echo "Multi-runner configuration: use backtest-compare. Git activation requires single-runner mode."
+  exit 1
+fi
 old=$(git -C algo rev-parse HEAD)
 framework=$(git rev-parse HEAD)
 [[ -z $(git -C algo status --porcelain) ]] || { echo 'Commit or remove local algorithm changes first.'; exit 1; }

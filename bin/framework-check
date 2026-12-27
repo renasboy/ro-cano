@@ -29,6 +29,7 @@ if ! git diff --quiet -- etc/ro-cano.toml; then
     }
     cp etc/ro-cano.toml "$stage/etc/ro-cano.toml"
 fi
+if [[ -f etc/runners.toml ]]; then cp etc/runners.toml "$stage/etc/runners.toml"; fi
 mkdir "$stage/algo"
 git -C algo archive HEAD | tar -xf - -C "$stage/algo"
 if find "$stage/algo" -type l | grep -q .; then echo 'Algorithm symlinks require manual review'; exit 1; fi
@@ -37,11 +38,11 @@ if find "$stage/algo" -type l | grep -q .; then echo 'Algorithm symlinks require
 printf '%s\n' DB_PASSWORD=check WORKER_PASSWORD=check READER_PASSWORD=check AUDIT_PASSWORD=check EXECUTION_PASSWORD=check GRAFANA_PASSWORD=check > "$stage/.env"
 docker compose --project-directory "$stage" --env-file "$stage/.env" -f "$stage/compose.yaml" config -q
 docker build -t "$image" "$stage"
-sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$stage/algo:/app/algo:ro" -v "$stage/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro")
+sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$stage/algo:/app/algo:ro" -v "$stage/etc:/app/etc:ro")
 "${sandbox[@]}" --entrypoint ruff "$image" check algo ro_cano tests
 timeout 90 "${sandbox[@]}" --entrypoint python "$image" -m unittest discover -s tests
 name=$(docker compose exec -T runner python -c 'print(open("/proc/1/cmdline","rb").read().split(b"\0")[-2].decode())')
 [[ $name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
-timeout 90 "${sandbox[@]}" "$image" check "$name"
+timeout 90 "${sandbox[@]}" "$image" check "$name" --all
 echo "Framework candidate $sha passed isolated preflight. Existing checkout and services unchanged."
 echo "Review database migrations and use git pull --ff-only followed by ./bin/setup to activate."

@@ -92,6 +92,7 @@ class Review(unittest.TestCase):
             db.execute("set search_path to pg_temp")
             db.execute(Path("deploy/schema.sql").read_text())
             db.execute(Path("deploy/migrations/004.sql").read_text())
+            db.execute(Path("deploy/migrations/009.sql").read_text())
             name = "my_first_algo"
             t = 1800000000
             app.insert_candles(db, (demo(t - i * 60) for i in range(app.n + 300)))

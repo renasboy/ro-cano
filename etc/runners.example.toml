@@ -1,0 +1,11 @@
+# Copy to etc/runners.toml to replace the single STRATEGY selection.
+# Both use the same feed. Unspecified settings inherit from ro-cano.toml.
+[runners.my_first_algo]
+capital = 1000.0
+lookback = 180
+max_buy_percentage = 50
+
+[runners.boring_but_safe]
+capital = 2000.0
+lookback = 10080
+slippage_bps = 10

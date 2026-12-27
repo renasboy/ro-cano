@@ -11,3 +11,5 @@ account.toml
 execution.toml
 
 .reviews/
+
+etc/runners.toml

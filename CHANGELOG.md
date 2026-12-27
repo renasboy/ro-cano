@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 · 2026-12-27
+
+- Optional [multiple paper runners](docs/runners.md) with one worker per
+  strategy, separate settings, wallets, risk state and pause controls.
+- Migration 009 stores session settings and heartbeats. Settlement commits
+  independently per session. Replays share a scored window, not a warmup.
+- Single-strategy Git promotion is blocked for multi-runner configurations.
+  The default single-strategy deployment remains available.
+- 79 tests passed with disposable PostgreSQL. Verified separate processes,
+  pause, fill and restart, plus example replays. Docker startup and live
+  exchange access remain unverified. No real orders sent.
+
 ## 0.9.0 · 2026-12-27
 
 - Migration 008 adds a stopped-by-default execution guard. A 15-minute
