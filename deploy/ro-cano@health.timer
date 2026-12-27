@@ -1,0 +1,7 @@
+[Unit]
+Description=Ro Cano paper health
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+Unit=ro-cano@health.service
+[Install]
+WantedBy=timers.target

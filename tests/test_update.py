@@ -94,7 +94,10 @@ case "$*" in
   'run '*' -m ro_cano.review fingerprint '* ) echo "${ACTUAL:-$EXPECTED}" ;;
   'run '* ) [ "$FAIL_VALIDATION" != 1 ] ;;
   'compose up '* ) echo restart >> "$RESTART_LOG" ;;
-  'compose exec -T runner python -c '* ) exit 0 ;;
+  'compose exec -T runner python -c '* )
+    if [ "${FAIL_START:-0}" = 1 ]; then
+      [ "${FAIL_RECOVERY:-0}" != 1 ] && [ "$(git -C algo rev-parse HEAD)" != "$TARGET" ]
+    fi ;;
   *) exit 8 ;;
 esac
 """)
@@ -122,6 +125,12 @@ esac
                     timeout=30,
                 )
 
+            checked = update("--check")
+            self.assertEqual(checked.returncode, 0)
+            self.assertIn("(up-to-date)", checked.stdout)
+            self.assertIn("(fast-forward)", checked.stdout)
+            self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
+            self.assertFalse((root / "restarts").exists())
             failed = update()
             self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
             self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
@@ -136,6 +145,21 @@ esac
             self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
             self.assertFalse((root / "restarts").exists())
             roster.unlink()
+            if not review:
+                env["FAIL_START"] = "1"
+                failure = update()
+                self.assertNotEqual(failure.returncode, 0)
+                self.assertIn("Restored and verified", failure.stdout)
+                self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
+                env["FAIL_RECOVERY"] = "1"
+                failure = update()
+                self.assertNotEqual(failure.returncode, 0)
+                self.assertIn("ROLLBACK FAILED", failure.stdout)
+                self.assertNotIn("Restored and verified", failure.stdout)
+                self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
+                self.assertEqual((root / "restarts").read_text(), "restart\n" * 4)
+                (root / "restarts").unlink()
+                del env["FAIL_START"], env["FAIL_RECOVERY"]
             if review:
                 compared = update("--compare", new, "--minutes", "30")
                 self.assertEqual(
@@ -162,3 +186,12 @@ esac
             self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
             self.assertEqual(git(algo, "rev-parse", "HEAD"), new)
             self.assertEqual((root / "restarts").read_text(), "restart\n")
+            self.assertNotEqual(update("--rollback", old).returncode, 0)
+            self.assertEqual(git(algo, "rev-parse", "HEAD"), new)
+            env["RO_CANO_AUTO_PAPER"] = "false"
+            rolled = update("--rollback", old)
+            self.assertEqual(rolled.returncode, 0, rolled.stdout + rolled.stderr)
+            self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
+            self.assertEqual((root / "restarts").read_text(), "restart\n" * 2)
+            self.assertNotEqual(update("--rollback", new).returncode, 0)
+            self.assertEqual(git(algo, "rev-parse", "HEAD"), old)

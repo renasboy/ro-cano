@@ -1,0 +1,93 @@
+"""Read-only paper diagnostics and an optional Telegram transport."""
+
+import os
+import sys
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+
+def issues(db, market, expected, now):
+    """Report stable incident labels rather than changing ages or balances."""
+    (latest,) = db.execute(
+        "SELECT max(t) FROM candles WHERE market=%s", (market,)
+    ).fetchone()
+    problems = []
+    if latest is None:
+        problems.append("missing candles")
+    elif latest > now + 60:
+        problems.append("future candle")
+    elif now - latest > 180:
+        problems.append("stale candles")
+    rows = db.execute(
+        """SELECT s.strategy,s.revision,s.paused,s.pause_reason,
+            coalesce(s.worker_seen_at > clock_timestamp()-interval '90 seconds',false),
+            (SELECT max(t) FROM decisions WHERE session_id=s.id),
+            EXISTS (SELECT FROM decisions WHERE session_id=s.id AND NOT processed AND t<%s)
+          FROM sessions s WHERE active AND market=%s ORDER BY strategy""",
+        (now - 180, market),
+    ).fetchall()
+    active = {row[0]: row[1:] for row in rows}
+    if active.keys() - expected.keys():
+        problems.append("unexpected active session")
+    for name in sorted(expected):
+        if name not in active:
+            problems.append(f"{name}: missing session")
+            continue
+        revision, paused, reason, seen, decision, waiting = active[name]
+        if revision != expected[name]:
+            problems.append(f"{name}: revision mismatch")
+        if not seen:
+            problems.append(f"{name}: stale worker")
+        if waiting:
+            problems.append(f"{name}: settlement overdue")
+        if paused:
+            if reason != "manual":
+                problems.append(f"{name}: risk pause")
+        elif decision is not None and latest is not None and latest - decision > 180:
+            problems.append(f"{name}: decisions behind feed")
+    return problems
+
+
+def health():
+    import time
+
+    import psycopg
+
+    from .. import app
+
+    names = app.selected(os.environ.get("STRATEGY", "my_first_algo"))
+    expected = {name: app.revision(name) for name in names}
+    with psycopg.connect(
+        "", connect_timeout=3, autocommit=True, options="-c statement_timeout=4000"
+    ) as db:
+        with db.transaction():
+            db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            app.require_schema(db)
+            problems = issues(db, app.market, expected, int(time.time()))
+    print("\n".join(problems) if problems else "OK")
+
+
+def notify(message):
+    import json
+
+    token, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT")
+    if not token or not chat or not message:
+        return False
+    try:
+        body = urlencode(dict(chat_id=chat, text=message[:2000])).encode()
+        with urlopen(
+            f"https://api.telegram.org/bot{token}/sendMessage", body, timeout=8
+        ) as response:
+            return json.load(response).get("ok") is True
+    except Exception:
+        # Never print an exception containing a bot URL or a chat identifier.
+        return False
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["health"]:
+        health()
+    elif sys.argv[1:] == ["notify"]:
+        sys.exit(0 if notify(sys.stdin.read(2000)) else 1)
+    else:
+        sys.exit("Expected health or notify")

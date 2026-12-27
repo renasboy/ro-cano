@@ -13,3 +13,6 @@ execution.toml
 .reviews/
 
 etc/runners.toml
+
+.health.lock
+.health-state*

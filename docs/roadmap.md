@@ -9,7 +9,7 @@ claim that live trading is production-ready.
 | 0.9 | Manual submission approvals expire. Stop invalidates previews. Recovery works while stopped. |
 | 0.10 | [Run two paper strategies](runners.md) on the same candles. Wallets, settings and pauses stay independent across restarts. |
 | 0.11 | [Inspect and manage paper runners](console.md) from a private interface. No public controls or exchange keys. |
-| 0.12 | Rehearse backup, restore, update checks, rollback and health alerts against a disposable database. |
+| 0.12 | [Rehearse backup, restore, update checks, rollback and health alerts](maintenance.md) against a disposable database. |
 | 0.13 | Measure replay time, storage and resource use. Tune only measured bottlenecks. |
 | 1.0 | Run the complete paper workflow from a clean installation and an upgrade. Document recovery and outstanding live checks. |
 
@@ -21,10 +21,10 @@ claim that live trading is production-ready.
    the same candle window. Inspect the decisions and fills in Grafana.
 3. Pause one strategy in the private console, restart services, then confirm the other wallet
    continued independently and the pause survived the restart.
-4. Restore a backup to a separate disposable instance and verify the data.
+4. Run `bin/maintenance backup` and `restore-check` on a private directory. Verify the counts.
    Start the lost-acknowledgement rehearsal once, then recover the same ID twice
    and check that the fill count and balance do not change on the second read.
-5. Check the upgrade and rollback instructions against a disposable copy.
+5. Check health, update and rollback on a disposable single-runner copy.
    Record the exact framework and strategy revisions and test results.
 
 Authenticated exchange tests are a separate gate. A passing paper acceptance

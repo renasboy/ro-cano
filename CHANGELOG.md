@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.0 · 2026-12-27
+
+- Added [maintenance commands](docs/maintenance.md) for snapshot backups,
+  checksum verification and disposable restore rehearsals. No in-place restore.
+- Added local health alerts, an optional timer and opt-in Telegram notifications
+  on changes. Manual pauses are distinct from risk pauses.
+- Update checks report Git ancestry. Explicit paper rollback validates a prior
+  commit. A failed activation verifies recovery or reports rollback failure.
+- 94 tests passed with disposable PostgreSQL. Verified snapshot consistency
+  during a concurrent write, restored counts, corruption rejection and health
+  recovery. Docker, systemd and Telegram delivery weren't tested live.
+
 ## 0.11.0 · 2026-12-27
 
 - Added an opt-in [private paper console](docs/console.md) with a per-start

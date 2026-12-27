@@ -6,8 +6,8 @@ Run `docker compose ps`, `docker compose logs --tail=80 listener runner executor
 and `./bin/ro-cano status`. Grafana and PostgreSQL use named volumes. Stop with
 `docker compose down`, restart with `docker compose up -d`. Avoid down -v.
 Keep .env private. Changing the generated passwords after initialization does
-not change stored accounts. Use `docker compose exec -T db pg_dump -U postgres -Fc ro_cano > backup.dump`
-outside the checkout and store backups privately. Check free disk before long runs.
+not change stored accounts. See [maintenance](maintenance.md) for private backups,
+restore checks, health alerts and rollback. Check free disk before long runs.
 
 ## Container image footprint
 
@@ -298,10 +298,10 @@ to /etc/ro-cano/updater.env and set RO_CANO_AUTO_PAPER=true. Adjust the log
 path for your installation. Only fast-forward paper revisions from origin/main
 are then eligible. Candidate tests and readiness checks must pass. If validation
 fails, the active strategy files are unchanged. If activation fails, the script
-switches files back and restarts the previous runner. Review wallet sessions
-after activation failure because a candidate session can already have been
-created. For manual strategy rollback use a prior reachable SHA with automatic
-mode disabled. This is paper only.
+attempts to restore the previous runner and verify its registered revision.
+Review wallet sessions because a candidate can already have created a new one.
+For manual strategy rollback use `./bin/update --rollback PRIOR_SHA` with
+automatic mode disabled. See the [rollback drill](maintenance.md#update-and-rollback-rehearsal).
 
 Framework preflight is available separately:
 
@@ -326,12 +326,14 @@ Validation is not a security audit. Run only trusted Git code.
 
 Edit User and WorkingDirectory plus ExecStart in deploy/ro-cano@.service
 for the actual Docker user and checkout. That account must already have Docker
-access. Adjust OnCalendar in the two .timer files as desired, then install.
+access. Adjust OnCalendar in the .timer files as desired, then install.
 
 ```sh
 sudo install -m 644 deploy/ro-cano@* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now ro-cano@cleanup.timer ro-cano@update.timer
+# Optional: local health alerts every five minutes
+sudo systemctl enable --now ro-cano@health.timer
 systemctl list-timers 'ro-cano*'
 journalctl -u ro-cano@update.service
 ```

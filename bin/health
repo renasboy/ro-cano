@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Host-side checks still signal failure when a container cannot be reached.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+[[ $# == 0 ]] || exit 2
+exec 9>.health.lock
+flock -n 9 || { echo 'Health check already running' >&2; exit 1; }
+issues=()
+if services=$(timeout 15 docker compose ps --services --status running 2>/dev/null); then
+  for name in db listener runner executor; do
+    if ! grep -Fxq "$name" <<< "$services"; then issues+=("$name not running"); fi
+  done
+  if grep -Fxq runner <<< "$services" && grep -Fxq db <<< "$services"; then
+    if probe=$(timeout 15 docker compose exec -T runner python -m ro_cano.ops health 2>/dev/null) && [[ -n "$probe" ]]; then
+      if [[ $probe != OK ]]; then issues+=("$probe"); fi
+    else
+      issues+=("paper probe failed")
+    fi
+  fi
+else
+  issues+=("Compose unavailable")
+fi
+if (( ${#issues[@]} )); then
+  status=$(printf '%s\n' "${issues[@]}")
+  echo "Ro Cano paper alert: $status" >&2
+else
+  status=OK
+  echo 'Ro Cano paper health: OK'
+fi
+if [[ ${RO_CANO_HEALTH_TELEGRAM:-false} == true ]]; then
+  previous=OK
+  if [[ -f .health-state ]]; then previous=$(cat .health-state); fi
+  if [[ $previous != "$status" ]]; then
+    if [[ $status == OK ]]; then message='Ro Cano paper health recovered'; else message="Ro Cano paper alert: $status"; fi
+    if ! printf '%s\n' "$message" | timeout 15 docker compose exec -T executor python -m ro_cano.ops notify; then
+      echo 'Health notification failed; will retry on next check' >&2
+      exit 1
+    fi
+    tmp=$(mktemp .health-state.XXXXXXXX)
+    trap 'rm -f -- "$tmp"' EXIT
+    printf '%s\n' "$status" > "$tmp"
+    mv -f -- "$tmp" .health-state
+  fi
+fi
+[[ $status == OK ]]

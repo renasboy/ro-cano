@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+[[ $# == 1 && -d "$1" ]] || { echo "Usage: bin/restore-check BACKUP_DIRECTORY" >&2; exit 2; }
+dir=$(realpath -- "$1")
+cd "$(dirname "$0")/.."
+for file in database.dump counts SHA256SUMS; do
+  [[ -f "$dir/$file" && ! -L "$dir/$file" ]] || { echo 'Missing or invalid backup file' >&2; exit 1; }
+done
+(cd "$dir"; sha256sum database.dump counts | cmp -s - SHA256SUMS) || { echo 'Backup checksum mismatch' >&2; exit 1; }
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+# No Compose project, host volumes, published ports, source credentials or
+# target option. Only the dump enters the container. PostgreSQL uses a socket.
+docker run --rm -i --pull never --network none --read-only --user postgres \
+  --tmpfs /tmp:rw,nosuid,nodev --tmpfs /var/lib/postgresql/data:rw,nosuid,nodev --entrypoint sh postgres:17-alpine \
+  -ec "$(cat deploy/restore-check.sh)" check "$(cat deploy/backup-counts.sql)" \
+  < "$dir/database.dump" > "$tmp/counts"
+cmp -s "$dir/counts" "$tmp/counts" || { echo 'Restored counts differ from source snapshot' >&2; exit 1; }
+cat "$tmp/counts"
+echo 'Restore rehearsal passed. Disposable database discarded; running services unchanged.'

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# A private, complete bundle or an explicitly incomplete directory. Never
+# overwrite a backup. The exporting transaction stays open through pg_dump.
+set -euo pipefail
+umask 077
+[[ $# == 1 && -n "$1" ]] || { echo "Usage: bin/backup NEW_DIRECTORY" >&2; exit 2; }
+dir=$(realpath -m -- "$1")
+cd "$(dirname "$0")/.."
+mkdir -- "$dir"
+dir=$(realpath -- "$dir")
+trap 'echo "Backup incomplete: $dir" >&2' EXIT
+coproc SNAPSHOT { docker compose exec -T db psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d ro_cano; }
+pid=$SNAPSHOT_PID
+exec {input}>&"${SNAPSHOT[1]}"- {output}<&"${SNAPSHOT[0]}"-
+trap 'if [[ -n ${input:-} ]]; then exec {input}>&-; fi; wait "$pid" || :; echo "Backup incomplete: $dir" >&2' EXIT
+printf '%s\n' 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;' 'SELECT pg_export_snapshot();' >&"$input"
+IFS= read -r -t 30 snap <&"$output"
+[[ $snap =~ ^[[:xdigit:]]+-[[:xdigit:]]+-[[:digit:]]+$ ]]
+docker compose exec -T db pg_dump -U postgres -Fc --snapshot="$snap" ro_cano > "$dir/database.dump"
+[[ -s "$dir/database.dump" ]]
+cat deploy/backup-counts.sql >&"$input"
+printf '%s\n' 'COMMIT;' '\q' >&"$input"
+exec {input}>&-
+cat <&"$output" > "$dir/counts"
+wait "$pid"
+[[ $(wc -l < "$dir/counts") == 12 ]]
+cd "$dir"
+sha256sum database.dump counts > SHA256SUMS.partial
+mv SHA256SUMS.partial SHA256SUMS
+trap - EXIT
+printf 'Backup complete: %s\n' "$dir"

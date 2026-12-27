@@ -119,3 +119,13 @@
 28. Limit controls to manual pause and resume. Lock the target session and
     check the latest decision before applying either action. Risk acknowledgement
     stays in the CLI. Never expose the account or execution ledgers.
+
+## 0.12.0
+
+29. Export one PostgreSQL snapshot for the full database dump and table counts.
+    Only rehearse a restore in a fresh isolated cluster. Never replay a
+    historical execution approval or replace the running database.
+30. Check the paper services from the host. Log incidents locally by default,
+    and optionally send state changes via the executor's existing bot.
+31. Limit rollback to reviewed single-runner paper code. Verify the registered
+    revision after recovery. Never rewind a wallet or ledger implicitly.
