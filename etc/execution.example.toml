@@ -1,0 +1,7 @@
+# Copy outside the checkout. Separate from account.toml and .env.
+account = "kraken-spot"
+api_key = ""
+secret = ""
+max_order_eur = "" # Required: positive decimal string chosen by the operator
+fee_buffer = "" # Required: decimal fraction, not a percentage
+enabled = false # Validation only. Both submission and cancellation require true.

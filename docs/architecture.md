@@ -41,14 +41,23 @@ See [account setup and limitations](accounts.md).
 In order-reconciliation.svg, solid arrows show the [rehearsal](rehearsal.md)
 workflow. The mock venue uses a separate database commit. When an acknowledgement
 is lost, the client can recover the receipt without sending a second request.
-A missing receipt keeps funds reserved. The dashed path is future work, not
-an enabled exchange connection. ro_cano/orders.py offers decimal
+A missing receipt keeps funds reserved. The dashed path is not available from the rehearsal. ro_cano/orders.py offers decimal
 limit-order planning using loaded CCXT market precision and minimum/maximum
 limits, and reconciliation of known client or exchange order IDs. An uncertain
 response remains unresolved, including a timeout, unexpected ID, inconsistent
 amount or regressing fill. A cancelled order can contain a partial fill.
 
 The paper executor still uses ro_cano/paper.py. The rehearsal is deliberately
-separate. Live execution would require account-specific credentials, durable
-shared reservations, actual fee currency handling, exchange contract tests
-and explicit approval. No real orders can be placed in 0.7.
+separate. It cannot reach Kraken.
+
+## Manual execution
+
+The [execution CLI](execution.md) is a separate, one-shot Kraken spot tool.
+A validated preview binds the account, key fingerprint and exact limit terms
+to a UUID. A conditional update commits the submission claim before the
+network request. A partial unique index allows at most one unresolved order.
+Every refresh checks the original terms and cumulative quantity. A revision
+check prevents a stale response from overwriting newer evidence. Only a
+verified terminal status releases the local reservation. The trader role has
+no access to the paper or audit ledgers. No strategy can call this workflow
+through the runner.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.0 · 2026-12-27
+
+- Optional manual Kraken BTC/EUR spot limit execution. Validation by default;
+  real submission and cancellation require explicit opt-in and confirmation.
+- Migration 007 adds a separate execution role and a single unresolved order
+  guard. Reconcile partial fills, cancellation races and lost acknowledgements
+  without resending the order. The paper strategy workflow stays separate.
+- 53 tests passed with disposable PostgreSQL. Verified upgrade, migration
+  reruns, role isolation, recovery across connections and offline CCXT
+  request encoding. No real orders, authenticated endpoints or Docker startup
+  tested. See [manual execution](docs/execution.md).
+
 ## 0.7.0 · 2026-12-27
 
 - Compare separate Git revisions or strategy names on one frozen OHLCV window.

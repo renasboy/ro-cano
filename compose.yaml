@@ -1,6 +1,6 @@
 name: ro-cano
 x-app: &app
-  image: ro-cano:0.7.0
+  image: ro-cano:0.8.0
   build: .
   restart: unless-stopped
   depends_on:
@@ -33,6 +33,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?run bin/setup}
       WORKER_PASSWORD: ${WORKER_PASSWORD}
       AUDIT_PASSWORD: ${AUDIT_PASSWORD:?run bin/setup}
+      EXECUTION_PASSWORD: ${EXECUTION_PASSWORD:?run bin/setup}
       READER_PASSWORD: ${READER_PASSWORD}
     volumes:
       - pg:/var/lib/postgresql/data
@@ -67,7 +68,7 @@ services:
       TELEGRAM_CHAT: ${TELEGRAM_CHAT:-}
   rehearsal:
     profiles: [rehearsal]
-    image: ro-cano:0.7.0
+    image: ro-cano:0.8.0
     entrypoint: [python, -m, ro_cano.rehearsal]
     read_only: true
     cap_drop: [ALL]
@@ -76,7 +77,7 @@ services:
     logging: *logs
   account:
     profiles: [account]
-    image: ro-cano:0.7.0
+    image: ro-cano:0.8.0
     entrypoint: [python, -m, ro_cano.account]
     read_only: true
     stdin_open: true
@@ -90,6 +91,21 @@ services:
       PGUSER: auditor
       PGPASSWORD: ${AUDIT_PASSWORD:?run bin/setup}
     # No mounts, algorithm code, paper configuration or exchange secrets.
+  execution:
+    profiles: [execution]
+    image: ro-cano:0.8.0
+    entrypoint: [python, -m, ro_cano.execution]
+    read_only: true
+    stdin_open: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: none
+    environment:
+      PGHOST: db
+      PGDATABASE: ro_cano
+      PGUSER: trader
+      PGPASSWORD: ${EXECUTION_PASSWORD:?run bin/setup}
   grafana:
     image: grafana/grafana:13.2.3-slim
     restart: unless-stopped

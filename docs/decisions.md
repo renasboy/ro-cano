@@ -84,3 +84,12 @@
     reviewed paper revision. Recheck the registered baseline, framework,
     image and candidate. Keep direct and scheduled paper updates separate.
     No automatic performance ranking, Git tagging or live activation.
+
+## 0.8.0
+
+21. Limit the first manual execution adapter to Kraken BTC/EUR spot. Keep it
+    off by default, use a separate credential file and never promote a strategy
+    to live execution. A preview validates exact terms rather than resizing.
+22. Commit a single-use claim before an external write. Allow one unresolved
+    order per installation. Do not retry an uncertain submission or cancellation.
+    Verify cumulative fills by order ID and client ID without inferring fees.

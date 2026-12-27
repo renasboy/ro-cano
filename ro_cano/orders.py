@@ -68,6 +68,15 @@ def plan_limit(
     amount = decimal(exchange.amount_to_precision(symbol, str(desired)))
     if not 0 < amount <= desired:
         raise ValueError("Rounded amount is zero or exceeds allowance")
+    return check_limit(
+        market, symbol, side, p, amount, base, quote, rate, cap, client_id
+    )
+
+
+def check_limit(market, symbol, side, p, amount, base, quote, rate, cap, client_id):
+    """Check exact, precision-validated terms without resizing an approved order."""
+    if side not in ("buy", "sell") or not 0 < p or not 0 < amount or not 0 <= rate < 1:
+        raise ValueError("Invalid order terms")
     notional = p * amount
     for field, value in (("price", p), ("amount", amount), ("cost", notional)):
         limits = market.get("limits", {}).get(field) or {}

@@ -114,3 +114,13 @@ versione **solo in simulazione** con `./bin/update --promote ID`, sostituendo
 ID con il codice completo del rapporto. Se il controllo fallisce, verifica
 che la cartella algo sia pulita e che ci siano abbastanza candele consecutive.
 Se la versione attiva è cambiata, ripeti il confronto.
+
+## Verifica manuale degli ordini Kraken (0.8)
+
+Il runner continua a operare solo in simulazione. La procedura separata per
+gli ordini limite spot BTC/EUR è disattivata per impostazione predefinita.
+Con `enabled = false`, `./bin/execution preview buy QUANTITÀ PREZZO` chiede
+a Kraken di verificare i dati senza eseguire l'ordine. Sostituisci QUANTITÀ
+con il numero di BTC e PREZZO con il prezzo in euro. Per una vendita
+usa `sell`. Per la configurazione e il recupero consulta la [guida](execution.md).
+Se manca la conferma di un ordine reale, non ripetere l'invio.

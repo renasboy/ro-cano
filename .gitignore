@@ -8,5 +8,6 @@ __pycache__/
 *.dump
 
 account.toml
+execution.toml
 
 .reviews/
