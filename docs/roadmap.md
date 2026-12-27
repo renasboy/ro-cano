@@ -1,8 +1,8 @@
 # Path to 1.0
 
 The first hands-on checkpoint is **1.0 in paper mode**. No exchange account
-is needed for development or the acceptance run. This is a plan, not a
-claim that live trading is production-ready.
+is needed for development or the acceptance run. Follow the [1.0 walkthrough
+and release checks](acceptance.md). Live trading is not approved by this milestone.
 
 | Milestone | What to verify offline |
 | --- | --- |

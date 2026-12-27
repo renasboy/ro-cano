@@ -136,3 +136,11 @@
     bounded slices and the original EMA seed rather than a running approximation.
 33. Compare deterministic outputs separately from timing. Use read-only catalog
     sizes for storage and avoid changing retention or indexes without evidence.
+
+## 1.0.0
+
+34. Release the paper workflow without another engine change. Keep the
+    v0.13.0 revision stable so the first operator can test existing sessions.
+35. Record read-only evidence for the two-example demo. Check the execution
+    guard through its own role, not the paper worker. This is a point-in-time
+    check, not an authorization to trade or a substitute for recovery drills.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0 · 2026-12-27
+
+- Added [paper acceptance](docs/acceptance.md) and a read-only
+  `./bin/acceptance` command for the two-example demo. It records both
+  checkouts, active revisions, pause state, replay window and stopped guard.
+- No paper engine or schema change from 0.13.0. Verified that unchanged
+  strategies keep their sessions, wallets and pauses across the upgrade.
+- 108 tests passed with disposable PostgreSQL. Clean and upgrade runs
+  used local processes, not Docker. Browser and live exchange checks remain open.
+
 ## 0.13.0 · 2026-12-27
 
 - Added [offline benchmarks and a paper storage report](docs/performance.md).

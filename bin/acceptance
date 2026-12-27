@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Read-only evidence. No exchange configuration, orders, health alerts or writes.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $# == 0 ]] || { echo 'Usage: bin/acceptance' >&2; exit 2; }
+for dir in . algo; do
+  changes=$(git -C "$dir" status --porcelain)
+  [[ -z $changes ]] || { echo "Commit or review local changes in $dir first." >&2; exit 1; }
+done
+framework=$(git rev-parse HEAD)
+algorithms=$(git -C algo rev-parse HEAD)
+services=$(docker compose ps --status running --services)
+for name in db listener runner executor grafana; do
+  grep -Fxq "$name" <<< "$services" || { echo "$name is not running" >&2; exit 1; }
+done
+# Status alone is allowed without the private credential file. Never pass it to
+# the runner, or print account details. The two checks use separate roles.
+./bin/execution status | docker compose exec -T runner python -m ro_cano.ops.acceptance "$framework" "$algorithms"
