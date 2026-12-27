@@ -4,6 +4,14 @@ cd "$(dirname "$0")/.."
 case "${1:-}" in
   cleanup) exec ./bin/ro-cano cleanup ;;
   update) exec ./bin/update --auto ;;
+  benchmark)
+    shift
+    image=$(docker compose config --images | grep '^ro-cano:' | sort -u)
+    exec docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+      -v "$PWD/algo:/app/algo:ro" --entrypoint python "$image" -m ro_cano.ops.benchmark "$@" ;;
+  storage)
+    [ "$#" -eq 1 ] || exit 2
+    exec docker compose exec -T runner python -m ro_cano.ops storage ;;
   backup|restore-check|health) task=$1; shift; exec "./bin/$task" "$@" ;;
-  *) echo 'Usage: bin/maintenance cleanup | update | backup NEW_DIRECTORY | restore-check DIRECTORY | health' >&2; exit 2 ;;
+  *) echo 'Usage: bin/maintenance cleanup | update | backup NEW_DIRECTORY | restore-check DIRECTORY | health | benchmark [--minutes N] [--repeat N] | storage' >&2; exit 2 ;;
 esac

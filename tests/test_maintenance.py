@@ -65,6 +65,22 @@ class Diagnostics(unittest.TestCase):
                 ],
             )
 
+    def test_paper_storage_is_aggregate_only(self):
+        db = Mock()
+        db.execute.return_value.fetchall.return_value = [
+            (name, 8192, 16384, 32768)
+            for name in ("candles", "decisions", "paper_orders", "sessions", "reports")
+        ]
+        self.assertEqual(
+            ops.storage(db)["candles"],
+            dict(heap_bytes=8192, index_bytes=16384, total_bytes=32768),
+        )
+        query = db.execute.call_args.args[0]
+        self.assertNotIn("execution_orders", query)
+        self.assertNotIn("account_observations", query)
+        db.execute.return_value.fetchall.return_value = []
+        self.assertRaises(ValueError, ops.storage, db)
+
     def test_transport_requires_acknowledgement_and_config(self):
         with (
             patch.object(ops, "urlopen") as post,

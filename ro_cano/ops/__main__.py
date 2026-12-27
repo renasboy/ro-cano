@@ -67,6 +67,37 @@ def health():
     print("\n".join(problems) if problems else "OK")
 
 
+def storage(db):
+    """Use catalog sizes, without scanning or returning wallet or ledger data."""
+    rows = db.execute(
+        """SELECT relname, pg_relation_size(oid), pg_indexes_size(oid),
+                  pg_total_relation_size(oid)
+           FROM pg_class WHERE relnamespace = 'public'::regnamespace
+           AND relkind = 'r' AND relname IN ('candles','decisions','paper_orders','sessions','reports')
+           ORDER BY relname"""
+    ).fetchall()
+    if len(rows) != 5:
+        raise ValueError("Incomplete paper schema")
+    return {
+        name: dict(heap_bytes=heap, index_bytes=index, total_bytes=total)
+        for name, heap, index, total in rows
+    }
+
+
+def show_storage():
+    import json
+
+    import psycopg
+
+    with psycopg.connect(
+        "",
+        connect_timeout=3,
+        autocommit=True,
+        options="-c default_transaction_read_only=on -c statement_timeout=4000",
+    ) as db:
+        print(json.dumps(storage(db), indent=2))
+
+
 def notify(message):
     import json
 
@@ -87,7 +118,9 @@ def notify(message):
 if __name__ == "__main__":
     if sys.argv[1:] == ["health"]:
         health()
+    elif sys.argv[1:] == ["storage"]:
+        show_storage()
     elif sys.argv[1:] == ["notify"]:
         sys.exit(0 if notify(sys.stdin.read(2000)) else 1)
     else:
-        sys.exit("Expected health or notify")
+        sys.exit("Expected health, storage or notify")

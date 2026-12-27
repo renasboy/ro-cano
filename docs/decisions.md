@@ -129,3 +129,10 @@
     and optionally send state changes via the executor's existing bot.
 31. Limit rollback to reviewed single-runner paper code. Verify the registered
     revision after recovery. Never rewind a wallet or ledger implicitly.
+
+## 0.13.0
+
+32. Optimize only measured replay work. Keep per-decision indicator caches,
+    bounded slices and the original EMA seed rather than a running approximation.
+33. Compare deterministic outputs separately from timing. Use read-only catalog
+    sizes for storage and avoid changing retention or indexes without evidence.

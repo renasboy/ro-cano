@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.0 · 2026-12-27
+
+- Added [offline benchmarks and a paper storage report](docs/performance.md).
+- Bounded contiguous slices and deferred unused indicators. Preserved the
+  180-close MACD seed and live paper diagnostics. No database changes.
+- The engine revision starts new wallets and archives old sessions on upgrade.
+- 103 tests passed with disposable PostgreSQL. Matched both examples against
+  v0.12.0 for a week of decisions, indicators, balances and final reports.
+  Docker deployment was not tested.
+
 ## 0.12.0 · 2026-12-27
 
 - Added [maintenance commands](docs/maintenance.md) for snapshot backups,

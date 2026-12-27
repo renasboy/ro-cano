@@ -1,4 +1,4 @@
-# Ro Cano · v0.12.0
+# Ro Cano · v0.13.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Run one or more
 strategies, replay a period and inspect decisions in Grafana. Optional read-only
@@ -33,14 +33,15 @@ For the existing HTTPS site follow [operations](docs/operations.md).
 For optional local controls, run `./bin/ro-cano console` and follow the
 [private console guide](docs/console.md). No exchange keys are needed.
 
-## Upgrade from 0.1.0–0.11.0
+## Upgrade from 0.1.0–0.12.0
 
 Review local changes first. If you installed the previous PostgreSQL Debian
 image, use the [clean reinstall instructions](docs/operations.md#clean-reinstall-from-the-previous-debian-database-image)
 for the disposable preview. Otherwise normal upgrades preserve the named volumes.
 An upgrade that changes the paper revision starts a fresh session and retains prior
-sessions. The console and maintenance upgrades from 0.10.0 preserve unchanged sessions. Setup
-applies migrations 004–009 and the restricted console role before starting services.
+sessions. **The v0.13.0 engine changes the revision, so expect new paper wallets.**
+Back up before upgrading. Setup applies migrations 004–009 and the restricted
+console role before starting services.
 
 ```sh
 git pull --ff-only
@@ -63,6 +64,7 @@ validate the selected pair. Use docker compose up -d for ordinary restarts.
 - [Offline order recovery rehearsals](docs/rehearsal.md)
 - [Manual Kraken execution and recovery](docs/execution.md)
 - [Optional read-only account checks](docs/accounts.md)
+- [Replay benchmark and storage measurements](docs/performance.md)
 - [Backup, restore drills, health and rollback](docs/maintenance.md)
 - [Operations, troubleshooting and maintenance](docs/operations.md)
 - [Roadmap and 1.0 acceptance checks](docs/roadmap.md)

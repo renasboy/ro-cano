@@ -272,6 +272,11 @@ preserved. An exhausted wallet below minimum_value cannot resume. Backtests
 apply the same risk rules without an automatic resume. Risk thresholds are
 included in each new report.
 
+## Replay performance
+
+Use the [offline benchmark and storage report](performance.md) to compare
+synthetic replay results and check current paper-table sizes.
+
 ## Updates
 
 Git strategy comparisons and activation require single-runner mode. With

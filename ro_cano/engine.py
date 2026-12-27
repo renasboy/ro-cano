@@ -3,6 +3,7 @@
 import runpy
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from math import isfinite, sin
 from pathlib import Path
 from statistics import fmean, pstdev
@@ -106,7 +107,15 @@ class Window(Sequence):
 
     def __getitem__(self, index):
         if isinstance(index, slice):
-            return [self[i] for i in range(*index.indices(len(self)))]
+            start, stop, step = index.indices(len(self))
+            # Clamp before translating to the backing series. A replay window
+            # must never cross its right edge, even for an oversized slice.
+            if step == 1 and isinstance(self.base, (list, tuple, Window)):
+                values = self.base[self.start + start : self.start + stop]
+                if self.close:
+                    return [bar.close for bar in values]
+                return values if isinstance(values, list) else list(values)
+            return [self[i] for i in range(start, stop, step)]
         if index < 0:
             index += len(self)
         if not 0 <= index < len(self):
@@ -143,14 +152,17 @@ class Bot:
             wallet.cost / wallet.units / sale_factor if wallet.units else 0
         )
         self.rsi = self.get_rsi()
-        s = p[-180:]
+
+    @cached_property
+    def _macd(self):
+        # Keep the original 180-close seed for each decision. A running EMA
+        # would give different results when the left edge of the window moves.
+        s = self.p[-180:]
         m = [a - b for a, b in zip(ema(s, 12)[14:], ema(s, 26))]
         signal = ema(m, 9)
-        self.macd = m[-1]
-        self.macd_signal = signal[-1]
-        h = self.macd_histogram = self.macd - self.macd_signal
+        h = m[-1] - signal[-1]
         prev = m[-2] - signal[-2]
-        self.macd_trend = (
+        trend = (
             "breakup"
             if prev <= 0 < h
             else "breakdown"
@@ -159,14 +171,38 @@ class Bot:
             if h > 0
             else "down"
         )
-        self.atr = fmean(
+        return SimpleNamespace(value=m[-1], signal=signal[-1], histogram=h, trend=trend)
+
+    @property
+    def macd(self):
+        return self._macd.value
+
+    @property
+    def macd_signal(self):
+        return self._macd.signal
+
+    @property
+    def macd_histogram(self):
+        return self._macd.histogram
+
+    @property
+    def macd_trend(self):
+        return self._macd.trend
+
+    @cached_property
+    def atr(self):
+        bars = self.bars
+        return fmean(
             max(b.high - b.low, abs(b.high - a.close), abs(b.low - a.close))
             for a, b in zip(bars[-15:], bars[-14:])
         )
-        self.bollinger = SimpleNamespace(
-            upper=self.sma(20) + 2 * pstdev(s[-20:]),
-            lower=self.sma(20) - 2 * pstdev(s[-20:]),
-        )
+
+    @cached_property
+    def bollinger(self):
+        prices = self.window(20)
+        mean = fmean(prices)
+        width = 2 * pstdev(prices)
+        return SimpleNamespace(upper=mean + width, lower=mean - width)
 
     def window(self, n):
         if not 1 <= n <= len(self.p):
