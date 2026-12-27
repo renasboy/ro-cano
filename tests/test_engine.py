@@ -64,7 +64,7 @@ class Engine(unittest.TestCase):
 
             db.execute(Path("deploy/schema.sql").read_text())
             for _ in range(2):
-                for migration in ("004", "005"):
+                for migration in ("004", "005", "006"):
                     db.execute(Path(f"deploy/migrations/{migration}.sql").read_text())
             app.require_schema(db)
             t = 1800000000

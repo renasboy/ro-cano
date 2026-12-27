@@ -1,6 +1,6 @@
 name: ro-cano
 x-app: &app
-  image: ro-cano:0.5.0
+  image: ro-cano:0.6.0
   build: .
   restart: unless-stopped
   depends_on:
@@ -65,9 +65,18 @@ services:
       <<: *pg
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
       TELEGRAM_CHAT: ${TELEGRAM_CHAT:-}
+  rehearsal:
+    profiles: [rehearsal]
+    image: ro-cano:0.6.0
+    entrypoint: [python, -m, ro_cano.rehearsal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment: *pg
+    logging: *logs
   account:
     profiles: [account]
-    image: ro-cano:0.5.0
+    image: ro-cano:0.6.0
     entrypoint: [python, -m, ro_cano.account]
     read_only: true
     stdin_open: true

@@ -35,19 +35,21 @@ The account container has no strategy mounts. Only its database role can
 append observations. The paper services and Grafana cannot read this ledger.
 See [account setup and limitations](accounts.md).
 
-## Live order contract (future)
+## Offline order recovery
 
 ![Order planning and reconciliation](images/order-reconciliation.svg)
 
-In order-reconciliation.svg, solid arrows describe the tested pure state
-normalization contract. Dashed arrows require future database-backed
-reservation and exchange integration. ro_cano/orders.py offers decimal
+In order-reconciliation.svg, solid arrows show the [rehearsal](rehearsal.md)
+workflow. The mock venue uses a separate database commit. When an acknowledgement
+is lost, the client can recover the receipt without sending a second request.
+A missing receipt keeps funds reserved. The dashed path is future work, not
+an enabled exchange connection. ro_cano/orders.py offers decimal
 limit-order planning using loaded CCXT market precision and minimum/maximum
 limits, and reconciliation of known client or exchange order IDs. An uncertain
 response remains unresolved, including a timeout, unexpected ID, inconsistent
 amount or regressing fill. A cancelled order can contain a partial fill.
 
-This module never submits or cancels an order. The paper executor still uses
-ro_cano/paper.py. Live execution will require account-specific credentials,
-durable intents and reservations, actual fee currency handling, exchange
-contract tests and explicit approval. No real orders can be placed in 0.5.
+The paper executor still uses ro_cano/paper.py. The rehearsal is deliberately
+separate. Live execution would require account-specific credentials, durable
+shared reservations, actual fee currency handling, exchange contract tests
+and explicit approval. No real orders can be placed in 0.6.

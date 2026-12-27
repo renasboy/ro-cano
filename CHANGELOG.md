@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 · 2026-12-27
+
+- Offline order recovery drills for lost acknowledgements, partial fills,
+  cancellations, rejection and missing receipts. Optional interruption and
+  recovery by client ID across processes.
+- Migration 006 adds independent simulated wallets, reservations and a
+  deduplicated trade ledger. Grafana shows the latest rehearsals.
+- 35 tests passed, including PostgreSQL integration. Verified upgrade from
+  schema 005, concurrent claims, repeated recovery, transaction rollback,
+  and read-only dashboard queries. Docker startup not tested locally.
+- No live submission or change to paper fill policy.
+
 ## 0.5.0 · 2026-12-27
 
 - Optional one-shot account checks for Kraken, Bitvavo and Coinbase spot

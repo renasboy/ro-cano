@@ -251,6 +251,33 @@
           }
         }
       ]
+    },
+    {
+      "id": 10,
+      "title": "Order recovery rehearsals \u00b7 simulated funds only",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select created_at,client_id::text as client_id,scenario,side,state,issue,filled,fills,fees,base_reserved,quote_reserved,base_free,quote_free from rehearsal_status order by created_at desc limit 25",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ]
     }
   ]
 }

@@ -62,3 +62,15 @@
     append-only revision key to reject competing writes without holding a
     database transaction during remote requests. Do not infer settlement,
     permissions or absence of open orders from this ledger.
+
+## 0.6.0
+
+17. Rehearse uncertain delivery without introducing a live order path.
+    Commit a claim before simulated submission, keep the mock receipt in a
+    separate transaction and reconcile by the original client ID only.
+    A missing receipt is never an instruction to submit again.
+18. Isolate each drill in a synthetic wallet. Derive balances and reservations
+    from the initial funds, verified state and unique trade rows rather than
+    repeatedly applying cumulative totals. Use PostgreSQL numeric values and
+    a fixed test fee in quote currency. Do not mix drills with the paper
+    executor or infer real exchange settlement from the simulator.

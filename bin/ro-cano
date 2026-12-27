@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 case "${1:-}" in
+ rehearse|recover|rehearsals) exec docker compose run -T --rm --no-deps rehearsal "$@" ;;
  check)
     image=$(docker compose config --images | grep '^ro-cano:' | sort -u)
     if ! docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$PWD/algo:/app/algo:ro" --entrypoint ruff "$image" check algo; then
@@ -11,6 +12,6 @@ case "${1:-}" in
     exec docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" "$image" "$@";;
  history-import) exec docker compose run -T --rm --no-deps runner "$@" ;;
  status|orders|pause|resume|backtest|backtest-compare|cleanup|history-status|history-download) ;;
- *) echo 'Usage: bin/ro-cano status | orders | pause NAME | resume NAME | check NAME [--it] | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | history-status | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
+ *) echo 'Usage: bin/ro-cano rehearse [SCENARIO] | recover ID | rehearsals | status | orders | pause NAME | resume NAME | check NAME [--it] | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | history-status | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
 esac
 docker compose run --rm --no-deps runner "$@"
