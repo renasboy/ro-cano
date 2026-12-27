@@ -51,3 +51,14 @@
 14. Automatically activate only validated trusted paper strategies when
     configured. Test framework candidates in a separate archive and image.
     Keep framework/schema activation under explicit operator review for preview.
+
+## 0.5.0
+
+15. Keep private exchange access opt-in and separate from paper trading. Use
+    a temporary container with no strategy mounts, credentials on stdin and
+    a dedicated PostgreSQL role. No exchange keys in the shared environment.
+16. Start with explicit observation of existing limit orders rather than
+    submission. Preserve the last verified state on uncertainty. Use an
+    append-only revision key to reject competing writes without holding a
+    database transaction during remote requests. Do not infer settlement,
+    permissions or absence of open orders from this ledger.

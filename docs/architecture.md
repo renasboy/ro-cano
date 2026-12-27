@@ -23,6 +23,18 @@ transition must wait until reconciliation confirms no open order and no position
 The images come from the matching DOT sources. Regenerate with
 `for f in docs/images/*.dot; do dot -Tsvg "$f" > "${f%.dot}.svg"; done`.
 
+## Optional account audit
+
+![Read-only reconciliation](images/account-audit.svg)
+
+In account-audit.svg, the account CLI reads the operator's key from standard
+input and requests a single existing order. It compares the response with the
+latest verified terms and cumulative quantity. A conflicting or failed read
+of a tracked order records an unknown state without discarding earlier evidence.
+The account container has no strategy mounts. Only its database role can
+append observations. The paper services and Grafana cannot read this ledger.
+See [account setup and limitations](accounts.md).
+
 ## Live order contract (future)
 
 ![Order planning and reconciliation](images/order-reconciliation.svg)
@@ -38,4 +50,4 @@ amount or regressing fill. A cancelled order can contain a partial fill.
 This module never submits or cancels an order. The paper executor still uses
 ro_cano/paper.py. Live execution will require account-specific credentials,
 durable intents and reservations, actual fee currency handling, exchange
-contract tests and explicit approval. No real orders can be placed in 0.3.
+contract tests and explicit approval. No real orders can be placed in 0.5.

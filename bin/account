@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+  list|history) exec docker compose run -T --rm --no-deps account "$@" </dev/null ;;
+  check|watch|sync)
+    file="$HOME/.config/ro-cano/account.toml"
+    if [ ! -f "$file" ] || [ -L "$file" ] || [ "$(stat -c '%u:%a' "$file")" != "$(id -u):600" ]; then
+      echo "Create $file owned by you with mode 0600. See docs/accounts.md." >&2
+      exit 1
+    fi
+    exec docker compose run -T --rm --no-deps account "$@" < "$file" ;;
+  *) echo 'Usage: bin/account check | watch ORDER_ID | sync | list | history ORDER_ID' >&2; exit 2 ;;
+esac

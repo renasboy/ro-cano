@@ -1,0 +1,6 @@
+# Copy outside the repository. Never put real keys here or in .env.
+account = "personal" # unique local label, never reuse for a different account
+venue = "kraken" # kraken, bitvavo or coinbase
+symbol = "BTC/EUR"
+api_key = ""
+secret = ""

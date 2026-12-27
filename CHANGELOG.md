@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 · 2026-12-27
+
+- Optional one-shot account checks for Kraken, Bitvavo and Coinbase spot
+  markets. Credentials are supplied via stdin, outside the paper environment.
+- Additive migration 005: separate, append-only observation ledger for existing
+  limit orders. Reconcile cumulative quantity and status without trading.
+- Preserve the last verified state through ambiguous reads. Reject regressions,
+  conflicting terms and concurrent writes to the same revision.
+- 25 tests passed locally, including offline CCXT parsers and PostgreSQL
+  integration. Tested migration reruns and role separation. Docker startup and
+  authenticated endpoints remain unverified. Live order submission is absent.
+
 ## 0.4.0 · 2026-12-21
 
 - Additive schema migration and persistent paper order lifecycle/fill ledger.

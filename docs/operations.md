@@ -217,9 +217,10 @@ on the CLI over SSH. No web management endpoint is installed.
 
 ## Paper order ledger and risk controls
 
-Setup applies deploy/migrations/004.sql using the database administrator
+Setup applies deploy/migrations/004.sql and 005.sql using the database administrator
 inside the database container, then starts the application. This migration
-adds the order ledger, risk state and schema version without deleting data.
+adds the paper order ledger, risk state and schema version without deleting data.
+Migration 005 adds the [private account audit](accounts.md) ledger.
 Old completed decisions do not acquire invented historic fill information.
 PostgreSQL and Grafana volumes remain intact for ordinary upgrades.
 

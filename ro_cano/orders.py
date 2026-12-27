@@ -1,4 +1,4 @@
-"""Offline spot-order planning and reconciliation contracts.
+"""Spot-order planning and reconciliation contracts.
 
 No create_order, cancel_order or private client calls are made here.
 The live executor must persist a client ID and reserve balances before submission.
@@ -104,7 +104,7 @@ class State(StrEnum):
 
 @dataclass(frozen=True)
 class OrderState:
-    client_id: str
+    client_id: str | None
     amount: Decimal
     remote_id: str | None = None
     filled: Decimal = Decimal(0)

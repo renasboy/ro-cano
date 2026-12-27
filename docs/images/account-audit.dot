@@ -1,0 +1,14 @@
+digraph {
+ graph [bgcolor="#f5f8fc",pad=.35,ranksep=.5]
+ node [shape=box,style="filled,rounded",fillcolor="#153255",fontcolor=white,fontname="Helvetica",margin=".2,.13"]
+ edge [color="#45778f",fontname="Helvetica",fontsize=11]
+ "Local key file" -> "One-shot account CLI" [label="stdin"]
+ "One-shot account CLI" -> "Spot exchange" [label="read"]
+ "Spot exchange" -> "Validate order" [label="report"]
+ "Latest verified state" -> "Validate order"
+ "Validate order" -> "Append observation" [label="consistent"]
+ "Validate order" -> "Keep verified state" [label="uncertain"]
+ "Keep verified state" -> "Append observation" [label="unknown"]
+ "Append observation" -> "Private ledger"
+ "Private ledger" -> "Latest verified state"
+}

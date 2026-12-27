@@ -1,6 +1,6 @@
 name: ro-cano
 x-app: &app
-  image: ro-cano:0.4.0
+  image: ro-cano:0.5.0
   build: .
   restart: unless-stopped
   depends_on:
@@ -32,6 +32,7 @@ services:
       POSTGRES_DB: ro_cano
       POSTGRES_PASSWORD: ${DB_PASSWORD:?run bin/setup}
       WORKER_PASSWORD: ${WORKER_PASSWORD}
+      AUDIT_PASSWORD: ${AUDIT_PASSWORD:?run bin/setup}
       READER_PASSWORD: ${READER_PASSWORD}
     volumes:
       - pg:/var/lib/postgresql/data
@@ -64,6 +65,22 @@ services:
       <<: *pg
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
       TELEGRAM_CHAT: ${TELEGRAM_CHAT:-}
+  account:
+    profiles: [account]
+    image: ro-cano:0.5.0
+    entrypoint: [python, -m, ro_cano.account]
+    read_only: true
+    stdin_open: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: none
+    environment:
+      PGHOST: db
+      PGDATABASE: ro_cano
+      PGUSER: auditor
+      PGPASSWORD: ${AUDIT_PASSWORD:?run bin/setup}
+    # No mounts, algorithm code, paper configuration or exchange secrets.
   grafana:
     image: grafana/grafana:13.2.3-slim
     restart: unless-stopped
