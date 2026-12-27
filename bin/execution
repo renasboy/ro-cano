@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+run() { docker compose run -T --rm --no-deps execution "$@"; }
+case "${1:-}" in
+  list|show) run "$@" </dev/null; exit ;;
+  preview|sync|submit|cancel) ;;
+  *) echo 'Usage: bin/execution preview buy|sell AMOUNT PRICE | list | show ID | sync ID [--remote-id TXID] | submit ID | cancel ID' >&2; exit 2 ;;
+esac
+file="$HOME/.config/ro-cano/execution.toml"
+if [ ! -f "$file" ] || [ -L "$file" ] || [ "$(stat -c '%u:%a' "$file")" != "$(id -u):600" ]; then
+  echo "Create $file owned by you with mode 0600. See docs/execution.md." >&2
+  exit 1
+fi
+case "$1" in
+  submit|cancel)
+    [ "$#" = 2 ] || exit 2
+    run show "$2" </dev/null
+    printf 'REAL Kraken order: type "%s %s" to confirm: ' "$1" "$2" >/dev/tty
+    IFS= read -r answer </dev/tty
+    [ "$answer" = "$1 $2" ] || { echo 'Not confirmed.' >&2; exit 1; }
+    set -- "$@" --confirm "$answer" ;;
+esac
+run "$@" < "$file"

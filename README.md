@@ -1,8 +1,9 @@
-# Ro Cano · v0.7.0
+# Ro Cano · v0.8.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Edit a single Python
 function, replay a period and inspect decisions in Grafana. Optional read-only
-account checks are separate from paper trading. No real orders or live promotion.
+account checks are separate from paper trading. The optional Kraken execution tool is
+manual and disabled by default. No strategy can trade live.
 
 ## First run on Debian amd64
 
@@ -29,13 +30,13 @@ Open http://localhost:3300/grafana/ with admin and the value printed by
 (`ssh -L 3300:127.0.0.1:3300 user@server`). Do not share .env. Keep a backup.
 For the existing HTTPS site follow [operations](docs/operations.md).
 
-## Upgrade from 0.1.0–0.6.0
+## Upgrade from 0.1.0–0.7.0
 
 Review local changes first. If you installed the previous PostgreSQL Debian
 image, use the [clean reinstall instructions](docs/operations.md#clean-reinstall-from-the-previous-debian-database-image)
 for the disposable preview. Otherwise normal upgrades preserve the named volumes.
-The new helper revision starts a fresh paper session and retains prior sessions.
-Setup applies additive schema migrations 004–006 before starting the updated services.
+The framework revision starts a fresh paper session and retains prior sessions.
+Setup applies additive schema migrations 004–007 before starting the updated services.
 
 ```sh
 git pull --ff-only
@@ -54,6 +55,7 @@ validate the selected pair. Use docker compose up -d for ordinary restarts.
 - [Architecture and workflow](docs/architecture.md)
 - [Compare and approve paper revisions](docs/reviews.md)
 - [Offline order recovery rehearsals](docs/rehearsal.md)
+- [Manual Kraken execution and recovery](docs/execution.md)
 - [Optional read-only account checks](docs/accounts.md)
 - [Operations, troubleshooting and maintenance](docs/operations.md)
 - [Decision log](docs/decisions.md) · [Changelog](CHANGELOG.md)

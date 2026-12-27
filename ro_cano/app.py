@@ -139,7 +139,7 @@ def require_schema(db):
         raise SystemExit(
             "Run ./bin/setup or ./bin/migrate to initialize the database"
         ) from None
-    if version != 6:
+    if version != 7:
         raise SystemExit("Schema version mismatch; run ./bin/setup")
 
 

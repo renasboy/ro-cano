@@ -89,3 +89,9 @@ the default runner. For a change to the same strategy, commit and push it
 to the strategy repo and run `./bin/update --compare` on the server. Both
 replays see precisely the same candles. Read the [review guide](reviews.md)
 before activating a paper revision. Comparison alone does not deploy anything.
+
+## Manual Kraken validation (0.8)
+
+Use the [execution guide](execution.md) for a validation-only preview of
+a BTC/EUR spot limit order. Keep `enabled = false` for validation. This
+tool is separate from strategy testing and requires its own credentials.
