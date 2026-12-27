@@ -3,6 +3,7 @@
 import re
 from decimal import Decimal
 
+from .guard import Blocked
 from .orders import OrderState, State, check_limit, decimal, reconcile
 
 SYMBOL = "BTC/EUR"
@@ -23,7 +24,30 @@ def result(response):
     return response["result"]
 
 
-def check(exchange, cfg, order):
+def balances(exchange):
+    """Compare both balances and holds, never treating a missing asset as zero."""
+    market = exchange.market(SYMBOL)
+    orders = result(exchange.privatePostOpenOrders())["open"]
+    if not isinstance(orders, dict) or orders:
+        raise Blocked("Expected no open Kraken orders on the account.")
+    data = result(exchange.privatePostBalanceEx())
+    snapshot = {}
+    for symbol, asset in (("BTC", market["baseId"]), ("EUR", market["quoteId"])):
+        row = data[asset]
+        if decimal(row.get("credit", 0)) or decimal(row.get("credit_used", 0)):
+            raise Blocked("Credit balances not supported.")
+        total, held = decimal(row["balance"]), decimal(row.get("hold_trade", 0))
+        if held > total:
+            raise Blocked("Inconsistent balance or hold.")
+        # Canonical strings preserve exact amounts without JSON float conversion.
+        snapshot[symbol] = {
+            "total": format(total.normalize(), "f"),
+            "held": format(held.normalize(), "f"),
+        }
+    return snapshot
+
+
+def check(exchange, cfg, order, snapshot=None):
     """Fail closed on absent limits, balance fields or any precision change."""
     market = exchange.market(SYMBOL)
     raw = market["info"]
@@ -45,17 +69,16 @@ def check(exchange, cfg, order):
         or price * amount < decimal(raw["costmin"])
     ):
         raise ValueError("Outside Kraken precision or minimums")
-    balances = result(exchange.privatePostBalanceEx())
+    if snapshot is None:
+        snapshot = balances(exchange)
 
     def free(asset):
-        row = balances[asset]
-        if decimal(row.get("credit", 0)) or decimal(row.get("credit_used", 0)):
-            raise ValueError("Credit balances not supported")
-        return decimal(row["balance"]) - decimal(row.get("hold_trade", 0))
+        row = snapshot[asset]
+        return decimal(row["total"]) - decimal(row["held"])
 
     side = order["side"]
-    base = free(market["baseId"]) if side == "sell" else Decimal(0)
-    quote = free(market["quoteId"]) if side == "buy" else Decimal(0)
+    base = free("BTC") if side == "sell" else Decimal(0)
+    quote = free("EUR") if side == "buy" else Decimal(0)
     return check_limit(
         market,
         SYMBOL,

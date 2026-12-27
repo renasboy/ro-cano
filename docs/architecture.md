@@ -61,3 +61,9 @@ check prevents a stale response from overwriting newer evidence. Only a
 verified terminal status releases the local reservation. The trader role has
 no access to the paper or audit ledgers. No strategy can call this workflow
 through the runner.
+
+The submission guard starts stopped. A short-lived manual approval binds
+the account and limits to a new epoch. An operator stop advances the epoch.
+The claim locks the guard and checks the daily budget after the remote reads,
+then commits before any write to Kraken. Old previews are ineligible even
+after re-arming. Cancellation and reconciliation are independent of approval.

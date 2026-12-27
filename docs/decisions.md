@@ -93,3 +93,12 @@
 22. Commit a single-use claim before an external write. Allow one unresolved
     order per installation. Do not retry an uncertain submission or cancellation.
     Verify cumulative fills by order ID and client ID without inferring fees.
+
+## 0.9.0
+
+23. Require a time-limited, account-bound approval plus a new validated
+    preview and per-order confirmation. Stop invalidates unclaimed previews
+    without touching the exchange. Keep cancellation and recovery independent.
+24. Count gross claimed notional across the installation by UTC day. Recheck
+    both balance snapshots and block on open orders. Do not equate this with
+    a portfolio reconciliation or promise an atomic exchange snapshot.

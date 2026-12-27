@@ -17,10 +17,19 @@ import psycopg
 from psycopg.rows import dict_row
 
 from ro_cano import execution as ex
+from ro_cano import guard
 from ro_cano import kraken_spot as spot
 
 D = Decimal
-CFG = ex.Settings("test", "fake-key", "fake-secret", D("100"), D("0.01"), enabled=True)
+CFG = ex.Settings(
+    "test",
+    "fake-key",
+    "fake-secret",
+    D("100"),
+    D("0.01"),
+    enabled=True,
+    max_daily_eur=D("150"),
+)
 TX = "OABC12-ABCDE-123456"
 ORDER = dict(client_id=uuid4(), side="buy", amount=D("0.001"), price=D("50000.1"))
 
@@ -53,6 +62,7 @@ def venue():
             )
         ]
     )
+    client.privatePostOpenOrders = Mock(return_value=reply(open={}))
     client.privatePostBalanceEx = Mock(
         return_value=reply(
             ZEUR=dict(balance="101", hold_trade="10"), XXBT=dict(balance="0.002")
@@ -120,7 +130,9 @@ class KrakenContract(unittest.TestCase):
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 spot.check(client, CFG, ORDER | changes)
-        client.privatePostBalanceEx.return_value = reply(ZEUR=dict(balance="50.1"))
+        client.privatePostBalanceEx.return_value = reply(
+            ZEUR=dict(balance="50.1"), XXBT=dict(balance="0.002")
+        )
         with self.assertRaises(ValueError):
             spot.check(client, CFG, ORDER)
         client.market(spot.SYMBOL)["active"] = False
@@ -181,6 +193,14 @@ class ExecutionDB(unittest.TestCase):
         self.db.execute("set search_path to pg_temp")
         for _ in range(2):
             self.db.execute(Path("deploy/migrations/007.sql").read_text())
+            self.db.execute(
+                Path("deploy/migrations/008.sql")
+                .read_text()
+                .replace(
+                    "public.require_execution_guard", "pg_temp.require_execution_guard"
+                )
+            )
+        guard.arm(self.db, CFG, 0)
         self.client = venue()
         self.row = self.preview()
         self.client.privatePostAddOrder.reset_mock()
@@ -226,10 +246,13 @@ class ExecutionDB(unittest.TestCase):
     def test_stale_preview_and_recheck(self):
         with self.db.transaction(), self.assertRaises(ex.Blocked):
             ex.run(self.db, SimpleNamespace(command="list"))
-        self.client.privatePostBalanceEx.return_value = reply(ZEUR=dict(balance="1"))
-        with self.assertRaises(ValueError):
+        original = self.client.privatePostBalanceEx.return_value
+        self.client.privatePostBalanceEx.return_value = reply(
+            ZEUR=dict(balance="1"), XXBT=dict(balance="0.002")
+        )
+        with self.assertRaises(ex.Blocked):
             self.submit()
-        self.client.privatePostBalanceEx.return_value = reply(ZEUR=dict(balance="200"))
+        self.client.privatePostBalanceEx.return_value = original
         self.db.execute(
             "update execution_orders set created_at=now()-interval '6 minutes'"
         )
@@ -344,3 +367,169 @@ class ExecutionDB(unittest.TestCase):
         with self.assertRaises(ex.Blocked):
             ex.cancel(self.db, self.client, CFG, row)
         self.client.privatePostCancelOrder.assert_called_once()
+
+    def test_stop_without_credentials_and_preview_invalidation(self):
+        with (
+            patch.object(ex.Settings, "exchange") as connect,
+            redirect_stdout(io.StringIO()) as out,
+        ):
+            self.assertEqual(ex.run(self.db, SimpleNamespace(command="stop")), 0)
+            self.assertEqual(ex.run(self.db, SimpleNamespace(command="status")), 0)
+            connect.assert_not_called()
+        self.assertNotIn("key_hash", out.getvalue())
+        self.assertFalse(guard.status(self.db)["armed"])
+        with self.assertRaises(ex.Blocked):
+            self.submit()
+        self.client.privatePostAddOrder.return_value = reply(
+            descr=dict(order="validation")
+        )
+        preview = self.preview()
+        self.assertIsNone(preview["guard_epoch"])
+        guard.arm(self.db, CFG, guard.status(self.db)["epoch"])
+        for row in (self.row, preview):
+            with self.assertRaises(ex.Blocked):
+                ex.submit(self.db, self.client, CFG, row)
+        self.client.privatePostAddOrder.assert_called_once()
+
+    def test_arm_requires_explicit_account_and_daily_cap(self):
+        guard.stop(self.db)
+        args = SimpleNamespace(command="arm", confirm="arm test")
+        with patch.object(ex.Settings, "exchange", return_value=self.client) as connect:
+            for cfg in (
+                replace(CFG, enabled=False),
+                replace(CFG, max_daily_eur=None),
+                replace(CFG, account="other"),
+            ):
+                with self.assertRaises(ex.Blocked):
+                    ex.run(self.db, args, cfg)
+            connect.assert_not_called()
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(ex.run(self.db, args, CFG), 0)
+            self.assertNotIn("fake-key", out.getvalue())
+            self.assertNotIn("key_hash", out.getvalue())
+        self.assertTrue(guard.status(self.db)["armed"])
+        self.client.privatePostAddOrder.assert_not_called()
+
+    def test_stop_during_arm_and_submit_preflight(self):
+        original = self.client.privatePostBalanceEx.return_value
+
+        def stop():
+            guard.stop(self.db)
+            return original
+
+        self.client.privatePostBalanceEx.side_effect = stop
+        with self.assertRaises(ex.Blocked):
+            self.submit()
+        self.assertIsNone(ex.get(self.db, self.row["client_id"])["submitted_at"])
+        with patch.object(ex.Settings, "exchange", return_value=self.client):
+            with self.assertRaises(ex.Blocked):
+                ex.run(self.db, SimpleNamespace(command="arm", confirm="arm test"), CFG)
+        self.assertFalse(guard.status(self.db)["armed"])
+        self.client.privatePostAddOrder.assert_not_called()
+
+    def test_expired_approval_or_settings_change(self):
+        for cfg in (
+            replace(CFG, max_daily_eur=D("200")),
+            replace(CFG, max_order_eur=D("90")),
+        ):
+            with self.assertRaises(ex.Blocked):
+                ex.submit(self.db, self.client, cfg, self.row)
+        self.db.execute(
+            "UPDATE execution_guard SET armed_until=clock_timestamp()-interval '1 second'"
+        )
+        with self.assertRaises(ex.Blocked):
+            self.submit()
+        self.client.privatePostAddOrder.assert_not_called()
+
+    def test_balance_hold_change_and_foreign_orders(self):
+        for data in (
+            reply(
+                ZEUR=dict(balance="102", hold_trade="11"), XXBT=dict(balance="0.002")
+            ),
+            reply(
+                ZEUR=dict(balance="101", hold_trade="10"), XXBT=dict(balance="0.003")
+            ),
+        ):
+            self.client.privatePostBalanceEx.return_value = data
+            with self.assertRaisesRegex(ex.Blocked, "changed"):
+                self.submit()
+        for value in (None, [], {"another-order": {}}):
+            self.client.privatePostOpenOrders.return_value = reply(open=value)
+            with self.assertRaises(ex.Blocked):
+                self.submit()
+        self.client.privatePostAddOrder.assert_not_called()
+
+    def test_cancelled_attempt_counts_until_utc_rollover(self):
+        row = self.submit()
+        self.client.privatePostQueryOrders.return_value = report(
+            row, "canceled", "0.0004"
+        )
+        ex.cancel(self.db, self.client, CFG, row)
+        self.assertEqual(guard.status(self.db)["used_eur"], D("50.0001"))
+        self.client.privatePostAddOrder.return_value = reply(
+            descr=dict(order="validated")
+        )
+        next_order = ex.preview(
+            self.db, self.client, CFG, "sell", D("0.002"), D("50000")
+        )
+        self.client.privatePostAddOrder.reset_mock()
+        with self.assertRaisesRegex(ex.Blocked, "Daily"):
+            ex.submit(self.db, self.client, CFG, next_order)
+        self.client.privatePostAddOrder.assert_not_called()
+        self.db.execute(
+            "UPDATE execution_orders SET submitted_at=now()-interval '1 day' WHERE submitted_at IS NOT NULL"
+        )
+        self.assertEqual(guard.status(self.db)["used_eur"], 0)
+
+    def test_unknown_blocks_arm_but_stop_allows_recovery(self):
+        self.client.privatePostAddOrder.side_effect = ccxt.RequestTimeout("private")
+        row = self.submit()
+        stopped = guard.stop(self.db)
+        self.assertTrue(stopped["unresolved"])
+        self.assertEqual(stopped["used_eur"], D("50.0001"))
+        with self.assertRaises(ex.Blocked):
+            guard.arm(self.db, CFG, stopped["epoch"])
+        row = ex.refresh(self.db, self.client, row, TX)
+        self.assertEqual(row["verified_state"], "partial")
+        self.client.privatePostQueryOrders.return_value = report(
+            row, "canceled", "0.0004"
+        )
+        self.assertEqual(
+            ex.cancel(self.db, self.client, CFG, row)["verified_state"], "cancelled"
+        )
+        self.assertFalse(guard.status(self.db)["armed"])
+
+    def test_legacy_preview_and_migration_rerun(self):
+        self.db.execute(
+            "UPDATE execution_orders SET guard_epoch=NULL, balance_snapshot=NULL"
+        )
+        self.db.execute(
+            Path("deploy/migrations/008.sql")
+            .read_text()
+            .replace(
+                "public.require_execution_guard", "pg_temp.require_execution_guard"
+            )
+        )
+        self.assertTrue(guard.status(self.db)["armed"])
+        with self.assertRaises(ex.Blocked):
+            ex.submit(self.db, self.client, CFG, ex.get(self.db, self.row["client_id"]))
+        self.client.privatePostAddOrder.assert_not_called()
+
+    def test_old_client_cannot_bypass_stop(self):
+        guard.stop(self.db)
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            self.db.execute(
+                "UPDATE execution_orders SET submitted_at=now(),issue='awaiting_ack'"
+            )
+        self.assertIsNone(ex.get(self.db, self.row["client_id"])["submitted_at"])
+
+    def test_legacy_order_remains_recoverable(self):
+        row = self.submit()
+        self.db.execute(
+            "UPDATE execution_orders SET guard_epoch=NULL, balance_snapshot=NULL"
+        )
+        guard.stop(self.db)
+        self.client.privatePostQueryOrders.return_value = report(row, "closed", "0.001")
+        row = ex.refresh(self.db, self.client, ex.get(self.db, row["client_id"]))
+        self.assertEqual(row["verified_state"], "filled")
+        self.assertFalse(guard.status(self.db)["unresolved"])

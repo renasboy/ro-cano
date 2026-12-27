@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 · 2026-12-27
+
+- Migration 008 adds a stopped-by-default execution guard. A 15-minute
+  account approval, fresh preview and per-order confirmation are required.
+- Stop invalidates pending previews without exchange credentials. Recovery
+  and cancellation remain available. No automatic liquidation or cancellation.
+- Recheck BTC and EUR balances, holds and open orders. Count gross claimed
+  notional against a daily UTC limit, including uncertain or cancelled orders.
+- 63 tests passed with disposable PostgreSQL and mocked exchange calls.
+  Verified migration reruns, role isolation and recovery. Docker startup and
+  authenticated Kraken requests remain unverified. No real orders sent.
+
 ## 0.8.0 · 2026-12-27
 
 - Optional manual Kraken BTC/EUR spot limit execution. Validation by default;

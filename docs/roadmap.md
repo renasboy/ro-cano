@@ -1,0 +1,32 @@
+# Path to 1.0
+
+The first hands-on checkpoint is **1.0 in paper mode**. No exchange account
+is needed for development or the acceptance run. This is a plan, not a
+claim that live trading is production-ready.
+
+| Milestone | What to verify offline |
+| --- | --- |
+| 0.9 | Manual submission approvals expire. Stop invalidates previews. Recovery works while stopped. |
+| 0.10 | Run two paper strategies on the same candles. Wallets, settings and pauses stay independent across restarts. |
+| 0.11 | Inspect and manage paper runners from a private interface. No public controls or exchange keys. |
+| 0.12 | Rehearse backup, restore, update checks, rollback and health alerts against a disposable database. |
+| 0.13 | Measure replay time, storage and resource use. Tune only measured bottlenecks. |
+| 1.0 | Run the complete paper workflow from a clean installation and an upgrade. Document recovery and outstanding live checks. |
+
+## Acceptance run for 1.0
+
+1. Start a fresh demo with no exchange credentials. Confirm the execution
+   guard is stopped and the paper services are healthy.
+2. Check two paper strategies, run a replay, and compare the results against
+   the same candle window. Inspect the decisions and fills in Grafana.
+3. Pause one strategy, restart services, then confirm the other wallet
+   continued independently and the pause survived the restart.
+4. Restore a backup to a separate disposable instance and verify the data.
+   Start the lost-acknowledgement rehearsal once, then recover the same ID twice
+   and check that the fill count and balance do not change on the second read.
+5. Check the upgrade and rollback instructions against a disposable copy.
+   Record the exact framework and strategy revisions and test results.
+
+Authenticated exchange tests are a separate gate. A passing paper acceptance
+run does not approve any real orders. Keep the live path disabled until
+credentials, exchange responses, fees and reconciliation have been verified.
