@@ -64,8 +64,15 @@ class Engine(unittest.TestCase):
 
             db.execute(Path("deploy/schema.sql").read_text())
             for _ in range(2):
-                for migration in ("004", "005", "006", "007"):
-                    db.execute(Path(f"deploy/migrations/{migration}.sql").read_text())
+                for migration in ("004", "005", "006", "007", "008"):
+                    db.execute(
+                        Path(f"deploy/migrations/{migration}.sql")
+                        .read_text()
+                        .replace(
+                            "public.require_execution_guard",
+                            "pg_temp.require_execution_guard",
+                        )
+                    )
             app.require_schema(db)
             t = 1800000000
             app.ingest(db, t)

@@ -3,5 +3,6 @@ account = "kraken-spot"
 api_key = ""
 secret = ""
 max_order_eur = "" # Required: positive decimal string chosen by the operator
+max_daily_eur = "" # Required to arm; gross submitted notional per UTC day
 fee_buffer = "" # Required: decimal fraction, not a percentage
 enabled = false # Validation only. Both submission and cancellation require true.

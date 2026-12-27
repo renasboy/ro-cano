@@ -13,14 +13,13 @@ from uuid import UUID, uuid4
 import ccxt
 import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
+from . import guard
 from . import kraken_spot as spot
 from .account import Config, connect, identifier
+from .guard import Blocked
 from .orders import State, decimal
-
-
-class Blocked(Exception):
-    """Fixed, safe operator messages only."""
 
 
 def number(value):
@@ -39,6 +38,7 @@ class Settings:
     max_order_eur: Decimal
     fee_buffer: Decimal
     enabled: bool = False
+    max_daily_eur: Decimal | None = None
 
     def __post_init__(self):
         identifier(self.account)
@@ -46,6 +46,10 @@ class Settings:
             type(self.enabled) is not bool
             or not 0 < self.max_order_eur
             or not 0 <= self.fee_buffer < 1
+            or (
+                self.max_daily_eur is not None
+                and self.max_daily_eur < self.max_order_eur
+            )
         ):
             raise ValueError("Invalid execution settings")
 
@@ -54,6 +58,8 @@ class Settings:
         data = tomllib.loads(raw)
         for key in ("max_order_eur", "fee_buffer"):
             data[key] = number(data[key])
+        if "max_daily_eur" in data:
+            data["max_daily_eur"] = number(data["max_daily_eur"])
         return cls(**data)
 
     @property
@@ -100,11 +106,14 @@ def get(db, key):
 
 def preview(db, client, cfg, side, amount, price):
     order = dict(client_id=uuid4(), side=side, amount=amount, price=price)
-    spot.check(client, cfg, order)
+    approval = guard.status(db)
+    epoch = approval["epoch"] if guard.approved(approval, cfg) else None
+    snapshot = spot.balances(client)
+    spot.check(client, cfg, order, snapshot)
     spot.add(client, order, validate=True)
     return db.execute(
-        """INSERT INTO execution_orders (client_id,account,key_hash,side,price,amount,fee_buffer)
-           VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+        """INSERT INTO execution_orders (client_id,account,key_hash,side,price,amount,fee_buffer,guard_epoch,balance_snapshot)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
         (
             order["client_id"],
             cfg.account,
@@ -113,6 +122,8 @@ def preview(db, client, cfg, side, amount, price):
             price,
             amount,
             cfg.fee_buffer,
+            epoch,
+            Jsonb(snapshot),
         ),
     ).fetchone()
 
@@ -165,14 +176,23 @@ def submit(db, client, cfg, row):
         raise Blocked("Already attempted. Only sync is allowed.")
     if row["fee_buffer"] != cfg.fee_buffer:
         raise Blocked("Fee buffer changed. Create a new preview.")
-    spot.check(client, cfg, row)
-    try:
-        row = update(
-            db,
-            row,
-            "submitted_at=clock_timestamp(),issue='awaiting_ack'",
-            condition="AND submitted_at IS NULL AND created_at > clock_timestamp()-interval '5 minutes'",
+    guard.check(guard.status(db), cfg, row)
+    snapshot = spot.balances(client)
+    if row["balance_snapshot"] != snapshot:
+        raise Blocked(
+            "Balances or holds changed. Review them and create a fresh preview."
         )
+    spot.check(client, cfg, row, snapshot)
+    try:
+        with db.transaction():
+            guard.check(guard.status(db, lock=True), cfg, row)
+            row = update(
+                db,
+                row,
+                "submitted_at=clock_timestamp(),issue='awaiting_ack'",
+                condition="""AND submitted_at IS NULL AND created_at > clock_timestamp()-interval '5 minutes'
+                AND EXISTS (SELECT 1 FROM execution_guard WHERE singleton AND armed_until > clock_timestamp())""",
+            )
     except psycopg.errors.UniqueViolation:
         raise Blocked(
             "Another order is unresolved. Inspect the ledger first."
@@ -224,6 +244,28 @@ def run(db, args, cfg=None):
         or db.info.transaction_status != psycopg.pq.TransactionStatus.IDLE
     ):
         raise Blocked("Execution requires independent commits.")
+    if args.command in ("status", "stop"):
+        state = guard.stop(db) if args.command == "stop" else guard.status(db)
+        print(json.dumps(guard.public(state), default=str))
+        return 0
+    if args.command == "arm":
+        if (
+            not cfg.enabled
+            or cfg.max_daily_eur is None
+            or args.confirm != f"arm {cfg.account}"
+        ):
+            raise Blocked(
+                "Arming requires enabled=true, a daily cap and exact account confirmation."
+            )
+        epoch = guard.status(db)["epoch"]
+        snapshot = spot.balances(cfg.exchange())
+        state = guard.arm(db, cfg, epoch)
+        print(
+            json.dumps(
+                guard.public(state) | {"balance_snapshot": snapshot}, default=str
+            )
+        )
+        return 0
     if args.command == "list":
         for row in db.execute(
             "SELECT * FROM execution_orders ORDER BY created_at DESC LIMIT 50"
@@ -277,6 +319,9 @@ def main():
     preview_cmd.add_argument("amount", type=number)
     preview_cmd.add_argument("price", type=number)
     commands.add_parser("list")
+    commands.add_parser("status")
+    commands.add_parser("stop")
+    commands.add_parser("arm").add_argument("--confirm", required=True)
     for command in ("show", "sync", "submit", "cancel"):
         sub = commands.add_parser(command)
         sub.add_argument("client_id", type=UUID)
@@ -287,7 +332,7 @@ def main():
     args = parser.parse_args()
     try:
         cfg = None
-        if args.command not in ("list", "show"):
+        if args.command not in ("list", "show", "status", "stop"):
             raw = sys.stdin.read(65537)
             if len(raw) > 65536:
                 raise ValueError("Oversized configuration")
@@ -298,7 +343,7 @@ def main():
         print(exc, file=sys.stderr)
     except psycopg.Error:
         print(
-            "Ledger error. Check migration 007 and inspect the order before any further action.",
+            "Ledger error. Check migration 008 and inspect the order before any further action.",
             file=sys.stderr,
         )
     except Exception:

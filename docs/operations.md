@@ -217,7 +217,7 @@ on the CLI over SSH. No web management endpoint is installed.
 
 ## Paper order ledger and risk controls
 
-Setup applies deploy/migrations/004.sql through 007.sql using the database administrator
+Setup applies deploy/migrations/004.sql through 008.sql using the database administrator
 inside the database container, then starts the application. This migration
 adds the paper order ledger, risk state and schema version without deleting data.
 Migration 005 adds the [private account audit](accounts.md) ledger.
@@ -226,6 +226,8 @@ Migration 007 adds the isolated [manual Kraken execution ledger](execution.md)
 and the trader role. Setup adds EXECUTION_PASSWORD to .env if missing.
 This is a database password, not a Kraken credential. Do not remove the
 database volume or revert to an old schema after a submission.
+Migration 008 adds a stopped-by-default submission guard. Old previews cannot
+be submitted. Existing orders can still be synchronized.
 Old completed decisions do not acquire invented historic fill information.
 PostgreSQL and Grafana volumes remain intact for ordinary upgrades.
 

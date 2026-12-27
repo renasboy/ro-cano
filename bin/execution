@@ -3,9 +3,9 @@ set -eu
 cd "$(dirname "$0")/.."
 run() { docker compose run -T --rm --no-deps execution "$@"; }
 case "${1:-}" in
-  list|show) run "$@" </dev/null; exit ;;
-  preview|sync|submit|cancel) ;;
-  *) echo 'Usage: bin/execution preview buy|sell AMOUNT PRICE | list | show ID | sync ID [--remote-id TXID] | submit ID | cancel ID' >&2; exit 2 ;;
+  list|show|status|stop) run "$@" </dev/null; exit ;;
+  preview|sync|submit|cancel|arm) ;;
+  *) echo 'Usage: bin/execution preview buy|sell AMOUNT PRICE | status | stop | arm ACCOUNT | list | show ID | sync ID [--remote-id TXID] | submit ID | cancel ID' >&2; exit 2 ;;
 esac
 file="$HOME/.config/ro-cano/execution.toml"
 if [ ! -f "$file" ] || [ -L "$file" ] || [ "$(stat -c '%u:%a' "$file")" != "$(id -u):600" ]; then
@@ -13,6 +13,13 @@ if [ ! -f "$file" ] || [ -L "$file" ] || [ "$(stat -c '%u:%a' "$file")" != "$(id
   exit 1
 fi
 case "$1" in
+  arm)
+    [ "$#" = 2 ] || exit 2
+    run status </dev/null
+    printf "Allow real submissions for 15 minutes? Type \"arm %s\" to confirm: " "$2" >/dev/tty
+    IFS= read -r answer </dev/tty
+    [ "$answer" = "arm $2" ] || exit 1
+    set -- arm --confirm "$answer" ;;
   submit|cancel)
     [ "$#" = 2 ] || exit 2
     run show "$2" </dev/null
