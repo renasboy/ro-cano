@@ -2,9 +2,15 @@ digraph {
  graph [bgcolor="#f5f8fc",pad=.35,ranksep=.45]
  node [shape=box,style="filled,rounded",fillcolor="#153255",fontcolor=white,fontname="Helvetica",margin=".2,.13"]
  edge [color="#45778f",fontname="Helvetica",fontsize=11]
- "Edit decide(bot)" -> "Lint and replay" -> "Inspect backtest" -> "Deploy paper revision" -> "Review in Grafana"
- "Lint and replay" -> "Edit decide(bot)" [label="failure"]
- "Review in Grafana" -> "Edit decide(bot)" [label="revise"]
- "Review in Grafana" -> "Tag approved pair" [style=dashed,label="future manual approval"]
- "Tag approved pair" -> "Wait for flat position and no orders" -> "Live activation" [style=dashed]
+ "Candidate commit" -> "Lint and smoke test"
+ "Lint and smoke test" -> "Replay candidate"
+ "Closed candle window" -> "Replay candidate"
+ "Closed candle window" -> "Replay baseline"
+ "Replay baseline" -> "Pinned comparison"
+ "Replay candidate" -> "Pinned comparison"
+ "Pinned comparison" -> "Keep current runner" [label="no approval"]
+ "Pinned comparison" -> "Recheck revisions" [label="manual approval"]
+ "Recheck revisions" -> "Paper runner"
+ "Recheck revisions" -> "Keep current runner" [label="stale"]
+ "Paper runner" -> "Live approval" [style=dashed,label="not implemented"]
 }

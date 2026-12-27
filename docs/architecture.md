@@ -13,12 +13,11 @@ Database restart recovery uses the same session if the revision matches.
 
 ![Testing and approval](images/promotion.svg)
 
-In promotion.svg solid arrows show the paper workflow. Dashed arrows reserve
-future live steps. No tag can place orders today. Author an isolated Python file,
-check it on synthetic bars, replay retained data and compare outcomes on a
-different period before activating it for paper observation. A deployment tag
-must eventually pin both repositories and pass explicit human approval. A live
-transition must wait until reconciliation confirms no open order and no position.
+In promotion.svg, the [review workflow](reviews.md) uses one window of
+closed candles for two isolated replays. The report pins the framework, image
+and strategy pair. Comparison never deploys. Explicit approval checks the
+current baseline and candidate again before a paper restart. The dashed path
+is future work. No tag or review can place real orders.
 
 The images come from the matching DOT sources. Regenerate with
 `for f in docs/images/*.dot; do dot -Tsvg "$f" > "${f%.dot}.svg"; done`.
@@ -52,4 +51,4 @@ amount or regressing fill. A cancelled order can contain a partial fill.
 The paper executor still uses ro_cano/paper.py. The rehearsal is deliberately
 separate. Live execution would require account-specific credentials, durable
 shared reservations, actual fee currency handling, exchange contract tests
-and explicit approval. No real orders can be placed in 0.6.
+and explicit approval. No real orders can be placed in 0.7.

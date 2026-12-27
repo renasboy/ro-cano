@@ -1,4 +1,4 @@
-# Ro Cano · v0.6.0
+# Ro Cano · v0.7.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Edit a single Python
 function, replay a period and inspect decisions in Grafana. Optional read-only
@@ -29,7 +29,7 @@ Open http://localhost:3300/grafana/ with admin and the value printed by
 (`ssh -L 3300:127.0.0.1:3300 user@server`). Do not share .env. Keep a backup.
 For the existing HTTPS site follow [operations](docs/operations.md).
 
-## Upgrade from 0.1.0–0.5.0
+## Upgrade from 0.1.0–0.6.0
 
 Review local changes first. If you installed the previous PostgreSQL Debian
 image, use the [clean reinstall instructions](docs/operations.md#clean-reinstall-from-the-previous-debian-database-image)
@@ -52,6 +52,7 @@ validate the selected pair. Use docker compose up -d for ordinary restarts.
 
 - [Cookbook](docs/cookbook.md) · [Ricettario italiano](docs/ricettario.md)
 - [Architecture and workflow](docs/architecture.md)
+- [Compare and approve paper revisions](docs/reviews.md)
 - [Offline order recovery rehearsals](docs/rehearsal.md)
 - [Optional read-only account checks](docs/accounts.md)
 - [Operations, troubleshooting and maintenance](docs/operations.md)

@@ -14,6 +14,12 @@ from pathlib import Path
 )
 class Update(unittest.TestCase):
     def test_auto_validation_then_activation(self):
+        self.exercise(review=False)
+
+    def test_compare_then_promote(self):
+        self.exercise(review=True)
+
+    def exercise(self, review):
         script = Path("bin/update").resolve()
         if not script.exists():
             self.skipTest("requires framework checkout")
@@ -81,6 +87,11 @@ case "$*" in
   'compose ps -q runner') echo container ;;
   'inspect --format {{.Image}} container') echo image ;;
   'compose exec -T runner python -c print('* ) echo my_first_algo ;;
+  'compose exec -T runner python -m ro_cano.review snapshot'* ) echo "frozen prices" ;;
+  'compose exec -T runner python -m ro_cano.review approve '* ) echo "$TARGET $EXPECTED" ;;
+  'run '*' -m ro_cano.review evaluate '* ) cat >> "$INPUTS"; echo '{}';;
+  'run '*' -m ro_cano.review report '* ) echo '{"mode":"paper"}' ;;
+  'run '*' -m ro_cano.review fingerprint '* ) echo "${ACTUAL:-$EXPECTED}" ;;
   'run '* ) [ "$FAIL_VALIDATION" != 1 ] ;;
   'compose up '* ) echo restart >> "$RESTART_LOG" ;;
   'compose exec -T runner python -c '* ) exit 0 ;;
@@ -96,11 +107,14 @@ esac
                 PATH=f"{fake}:{env['PATH']}",
                 RESTART_LOG=str(root / "restarts"),
                 FAIL_VALIDATION="1",
+                TARGET=new,
+                EXPECTED="a" * 64,
+                INPUTS=str(root / "inputs"),
             )
 
-            def update():
+            def update(*args):
                 return subprocess.run(
-                    ["bash", "bin/update", "--auto"],
+                    ["bash", "bin/update", *(args or ("--auto",))],
                     cwd=framework,
                     env=env,
                     capture_output=True,
@@ -113,7 +127,29 @@ esac
             self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
             self.assertFalse((root / "restarts").exists())
             env["FAIL_VALIDATION"] = "0"
-            passed = update()
+            if review:
+                compared = update("--compare", new, "--minutes", "30")
+                self.assertEqual(
+                    compared.returncode, 0, compared.stdout + compared.stderr
+                )
+                self.assertEqual(
+                    (root / "inputs").read_text(), "frozen prices\nfrozen prices\n"
+                )
+                self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
+                self.assertFalse((root / "restarts").exists())
+                (record,) = (framework / ".reviews").glob("*.json")
+                original = record.read_bytes()
+                record.write_bytes(original + b"bad")
+                self.assertNotEqual(update("--promote", record.stem).returncode, 0)
+                record.write_bytes(original)
+                env["ACTUAL"] = "b" * 64
+                self.assertNotEqual(update("--promote", record.stem).returncode, 0)
+                self.assertEqual(git(algo, "rev-parse", "HEAD"), old)
+                self.assertFalse((root / "restarts").exists())
+                del env["ACTUAL"]
+                passed = update("--promote", record.stem)
+            else:
+                passed = update()
             self.assertEqual(passed.returncode, 0, passed.stdout + passed.stderr)
             self.assertEqual(git(algo, "rev-parse", "HEAD"), new)
             self.assertEqual((root / "restarts").read_text(), "restart\n")

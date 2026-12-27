@@ -265,7 +265,9 @@ included in each new report.
 ## Updates
 
 From a GitHub installation, run `./bin/update --check` to fetch and compare
-both repositories. To validate a trusted paper strategy commit and apply it:
+both repositories. For a review before activation see [paper comparisons](reviews.md).
+The separate direct path validates a trusted commit and applies it without a
+paired replay:
 
 ```sh
 ./bin/update --paper COMMIT

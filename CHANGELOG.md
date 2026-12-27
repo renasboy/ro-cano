@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 · 2026-12-27
+
+- Compare separate Git revisions or strategy names on one frozen OHLCV window.
+  The candidate is tested without changing the running checkout or paper wallet.
+- Save local reports with pinned commit, image, revision and input hashes.
+  Explicit paper promotion rechecks the approved candidate and active baseline.
+- 40 tests passed locally, including PostgreSQL, stale review rejection and
+  updater tests using mocked Docker. No new schema or live execution.
+  Actual Docker startup remains to be verified on the server.
+
 ## 0.6.0 · 2026-12-27
 
 - Offline order recovery drills for lost acknowledgements, partial fills,

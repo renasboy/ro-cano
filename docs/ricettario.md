@@ -94,3 +94,23 @@ Grafana mostra le operazioni simulate, quelle rifiutate e quelle scadute.
 Il backtest usa gli stessi limiti. Una sospensione per rischio richiede
 l'intervento dell'amministratore. Non inserire mai le credenziali reali
 nella strategia.
+
+## Confrontare due revisioni (0.7)
+
+Con la strategia predefinita puoi provare:
+
+```sh
+./bin/update --compare --strategy boring_but_safe --minutes 300
+```
+
+Per confrontare una nuova versione dello stesso algoritmo, pubblica il commit
+su ro-cano-algos e lancia `./bin/update --compare` sul server. I due test usano
+le stesse candele, senza cambiare la strategia attiva. Nel rapporto, `delta`
+è la differenza tra la nuova versione e quella attuale. Controlla anche le
+commissioni, il drawdown e le sospensioni. Il risultato non è una garanzia.
+
+Se il rapporto indica `promotable: true`, puoi scegliere di attivare la nuova
+versione **solo in simulazione** con `./bin/update --promote ID`, sostituendo
+ID con il codice completo del rapporto. Se il controllo fallisce, verifica
+che la cartella algo sia pulita e che ci siano abbastanza candele consecutive.
+Se la versione attiva è cambiata, ripeti il confronto.

@@ -14,7 +14,8 @@ for dir in . algo; do
   git -C "$dir" diff --stat HEAD FETCH_HEAD
   if [[ $dir == . ]]; then framework_candidate=$(git rev-parse FETCH_HEAD); fi
 done
-case "${1:---check}" in
+mode=${1:---check}
+case "$mode" in
   --check) exit 0 ;;
   --auto)
     if [[ ${RO_CANO_AUTO_PAPER:-false} != true ]]; then exit 0; fi
@@ -24,34 +25,99 @@ case "${1:---check}" in
     set -- --paper "$(git -C algo rev-parse FETCH_HEAD)" ;;
   --framework-check)
     exec ./bin/framework-check "${2:-$framework_candidate}" "$framework_candidate" ;;
+  --paper|--compare|--promote) ;;
+  *) echo 'Use --check, --compare [COMMIT], --promote REVIEW_ID, --paper COMMIT or --framework-check.'; exit 2 ;;
 esac
-[[ $1 == --paper && ${2:-} =~ ^[0-9a-f]{40}$ ]]
 old=$(git -C algo rev-parse HEAD)
-[[ "$old" != "$2" ]] || exit 0
-[[ -z $(git -C algo status --porcelain) ]]
-if [[ ${RO_CANO_AUTO_PAPER:-false} == true ]]; then
-  git -C algo merge-base --is-ancestor "$old" "$2"
-fi
-git -C algo merge-base --is-ancestor "$2" FETCH_HEAD
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
-chmod 755 "$tmp"
-git -C algo archive "$2" | tar -xf - -C "$tmp"
-if find "$tmp" -type l | grep -q .; then echo 'Symlinks not allowed'; exit 1; fi
+framework=$(git rev-parse HEAD)
+[[ -z $(git -C algo status --porcelain) ]] || { echo 'Commit or remove local algorithm changes first.'; exit 1; }
 image=$(docker inspect --format "{{.Image}}" "$(docker compose ps -q runner)")
 name=$(docker compose exec -T runner python -c 'print(open("/proc/1/cmdline","rb").read().split(b"\0")[-2].decode())')
 [[ $name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
-sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$tmp:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro")
-"${sandbox[@]}" --entrypoint ruff "$image" check algo ro_cano tests
-timeout 90 "${sandbox[@]}" "$image" check "$name"
-timeout 90 "${sandbox[@]}" --entrypoint python "$image" -m unittest discover -s tests
-git -C algo switch --detach "$2"
-if git -C algo diff --quiet "$old" "$2" -- "*.py" API_VERSION; then exit 0; fi
+strategy=$name
+expected=""
+window=()
+case "$mode" in
+  --compare)
+    shift
+    target=$(git -C algo rev-parse FETCH_HEAD)
+    if [[ ${1:-} != --* && $# -gt 0 ]]; then target=$1; shift; fi
+    while (( $# )); do
+      case "$1" in
+        --strategy) strategy=${2:?strategy name required} ;;
+        --minutes|--end) window+=("$1" "${2:?value required}") ;;
+        *) echo "Unexpected comparison option: $1"; exit 2 ;;
+      esac
+      shift 2
+    done
+    [[ $strategy =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] ;;
+  --promote)
+    [[ $# == 2 && $2 =~ ^[0-9a-f]{64}$ ]] || { echo 'Use --promote REVIEW_ID'; exit 2; }
+    file=".reviews/$2.json"
+    [[ -f $file && ! -L $file && $(sha256sum "$file" | cut -d' ' -f1) == "$2" ]] || {
+      echo 'Missing or modified review file.'; exit 1;
+    }
+    approval=$(docker compose exec -T runner python -m ro_cano.review approve "$framework" "$image" "$old" < "$file")
+    read -r target expected <<< "$approval"
+    [[ $expected =~ ^[0-9a-f]{64}$ ]] ;;
+  *)
+    [[ $# == 2 ]]
+    target=$2
+    [[ "$old" != "$target" ]] || exit 0 ;;
+esac
+[[ $target =~ ^[0-9a-f]{40}$ ]] || { echo 'Use the full strategy commit SHA.'; exit 2; }
+if [[ ${RO_CANO_AUTO_PAPER:-false} == true && $mode != --compare ]]; then
+  git -C algo merge-base --is-ancestor "$old" "$target"
+fi
+git -C algo merge-base --is-ancestor "$target" FETCH_HEAD
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+archive() {
+  mkdir -m 755 "$tmp/$1"
+  git -C algo archive "$2" | tar -xf - -C "$tmp/$1"
+  if find "$tmp/$1" -type l | grep -q .; then echo 'Symlinks not allowed'; exit 1; fi
+}
+archive candidate "$target"
+sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro")
+candidate=("${sandbox[@]}" -v "$tmp/candidate:/app/algo:ro")
+"${candidate[@]}" --entrypoint ruff "$image" check algo ro_cano tests
+timeout 90 "${candidate[@]}" "$image" check "$strategy"
+timeout 90 "${candidate[@]}" --entrypoint python "$image" -m unittest discover -s tests
+if [[ $mode == --compare ]]; then
+  archive baseline "$old"
+  mkdir -m 755 "$tmp/data"
+  docker compose exec -T runner python -m ro_cano.review snapshot "${window[@]}" > "$tmp/data/snapshot"
+  for side in baseline candidate; do
+    selected=$name
+    if [[ $side == candidate ]]; then selected=$strategy; fi
+    timeout 180 "${sandbox[@]}" -i -v "$tmp/$side:/app/algo:ro" --entrypoint python "$image" \
+      -m ro_cano.review evaluate "$selected" < "$tmp/data/snapshot" > "$tmp/data/$side"
+  done
+  chmod 644 "$tmp/data/"*
+  "${sandbox[@]}" -v "$tmp/data:/review:ro" --entrypoint python "$image" \
+    -m ro_cano.review report "$framework" "$image" "$old" "$target" > "$tmp/report"
+  id=$(sha256sum "$tmp/report" | cut -d' ' -f1)
+  mkdir -p -m 700 .reviews
+  install -m 600 "$tmp/report" ".reviews/$id.json"
+  cat ".reviews/$id.json"
+  echo "Paper review ID: $id"
+  echo 'Comparison only. No checkout or container changed.'
+  exit 0
+fi
+if [[ $mode == --promote ]]; then
+  actual=$("${candidate[@]}" --entrypoint python "$image" -m ro_cano.review fingerprint "$name")
+  [[ "$actual" == "$expected" && "$(git -C algo rev-parse HEAD)" == "$old" && "$(git rev-parse HEAD)" == "$framework" ]] || {
+    echo 'Reviewed files changed. Compare again.'; exit 1;
+  }
+  echo "Applying reviewed paper candidate $target from review $2"
+fi
+git -C algo switch --detach "$target"
+if git -C algo diff --quiet "$old" "$target" -- "*.py" API_VERSION; then exit 0; fi
 if ! docker compose up --force-recreate -d --no-deps --no-build --wait --wait-timeout 90 runner ||
-   ! sleep 5 || ! docker compose exec -T runner python -c 'from ro_cano.app import *; import sys; name=sys.argv[1]; db=psycopg.connect(""); sys.exit(0 if db.execute("select 1 from status where strategy=%s and revision=%s and market=%s",(name,revision(name),market)).fetchone() else 1)' "$name"; then
+   ! sleep 5 || ! docker compose exec -T runner python -c 'from ro_cano.app import *; import sys; name,expected=sys.argv[1:]; db=psycopg.connect(""); rev=revision(name); sys.exit(0 if (not expected or rev==expected) and db.execute("select 1 from status where strategy=%s and revision=%s and market=%s",(name,rev,market)).fetchone() else 1)' "$name" "$expected"; then
   git -C algo switch --detach "$old"
   docker compose up -d --force-recreate --no-deps --no-build runner
   echo "Reverted strategy files. Check session state before continuing."
   exit 1
 fi
-echo "Activated paper revision $2"
+echo "Activated paper revision $target"

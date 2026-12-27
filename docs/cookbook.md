@@ -81,3 +81,11 @@ the paper session when the drawdown, daily loss or minimum portfolio value
 threshold is reached. The order ledger records why a request was rejected or
 expired. Backtests use the same risk policy. A risk pause does not sell an
 existing holding; it prevents new fills until acknowledged by an operator.
+
+## Compare a Git revision (0.7)
+
+Use `./bin/update --compare --strategy boring_but_safe --minutes 300` with
+the default runner. For a change to the same strategy, commit and push it
+to the strategy repo and run `./bin/update --compare` on the server. Both
+replays see precisely the same candles. Read the [review guide](reviews.md)
+before activating a paper revision. Comparison alone does not deploy anything.

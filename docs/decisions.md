@@ -74,3 +74,13 @@
     repeatedly applying cumulative totals. Use PostgreSQL numeric values and
     a fixed test fee in quote currency. Do not mix drills with the paper
     executor or infer real exchange settlement from the simulator.
+
+## 0.7.0
+
+19. Compare Git strategy revisions using a single read-only snapshot and
+    sequential isolated replays. Keep review reports local and separate
+    from the existing backtest ledger. A comparison is not approval.
+20. Require explicit selection of a content-addressed report to promote a
+    reviewed paper revision. Recheck the registered baseline, framework,
+    image and candidate. Keep direct and scheduled paper updates separate.
+    No automatic performance ranking, Git tagging or live activation.
