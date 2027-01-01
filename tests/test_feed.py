@@ -314,7 +314,9 @@ class Dashboard(unittest.TestCase):
                         self.assertIn("var-market", query)
                         self.assertIn("${__url_time_range}", resolved.query)
                         if uid == "ro-cano-decision":
-                            self.assertEqual(query["var-at"], ["${__data.fields.time}"])
+                            self.assertEqual(
+                                query["var-at"], ["${__data.fields.decision_epoch}"]
+                            )
 
     @unittest.skipUnless(DASHBOARD.exists(), "requires provisioned dashboard")
     def test_strategy_overview_and_decision_links(self):
@@ -340,9 +342,18 @@ class Dashboard(unittest.TestCase):
             )
             url = field["properties"][0]["value"][0]["url"]
             self.assertIn(detail["uid"], url)
-            self.assertIn("var-session=${__data.fields.session_id}", url)
-            self.assertIn("var-at=${__data.fields.time}", url)
+            self.assertIn("var-session=${__data.fields.session_id:raw}", url)
+            self.assertIn("var-at=${__data.fields.decision_epoch}", url)
             self.assertIn("var-market=${market:percentencode}", url)
+            self.assertIn("d.t::text as decision_epoch", panel["targets"][0]["rawSql"])
+            epoch = next(
+                x
+                for x in panel["fieldConfig"]["overrides"]
+                if x["matcher"]["options"] == "decision_epoch"
+            )
+            self.assertEqual(
+                epoch["properties"], [{"id": "custom.hidden", "value": True}]
+            )
         overview = by_id[1]["targets"][0]["rawSql"]
         self.assertIn("s.history_available < s.history_required", overview)
         self.assertIn("s.active and s.market", overview)
@@ -351,7 +362,9 @@ class Dashboard(unittest.TestCase):
         for panel in detail["panels"]:
             sql = panel["targets"][0]["rawSql"]
             self.assertIn("d.session_id = substring(${session:sqlstring}", sql)
-            self.assertIn("d.t = substring(${at:sqlstring}", sql)
+            self.assertIn("d.t = coalesce(", sql)
+            self.assertIn("substring(${at:sqlstring} from '^[0-9]{1,10}$')", sql)
+            self.assertIn("substring(${at:sqlstring} from '^([0-9]{10})000$')", sql)
             self.assertIn("s.market = ${market:sqlstring}", sql)
             self.assertNotIn("s.active", sql)
 
@@ -493,6 +506,11 @@ class Dashboard(unittest.TestCase):
                     return result
 
                 signal, evidence, replay = inspect(sid, T * 1000)
+                self.assertEqual(inspect(sid, T), [signal, evidence, replay])
+                self.assertEqual(recent[-1][-1], str(T))
+                self.assertEqual(recent[0][-1], str(T + 120))
+                self.assertEqual(inspect(sid, recent[0][-1])[0][0][3], "BUY")
+                self.assertEqual(inspect(sid, recent[1][-1])[0][0][3], "SELL")
                 self.assertEqual(signal[0][9], "filled")
                 self.assertEqual(replay[0][1], f"./bin/ro-cano replay {sid} {T}")
                 from ro_cano.ops import decision
@@ -519,9 +537,15 @@ class Dashboard(unittest.TestCase):
                 self.assertEqual(signal[0][9], "No order · hold")
                 self.assertEqual(dict(evidence)["Entry gate"], "Closed")
                 self.assertEqual(dict(evidence)["Gate · spread_200_300"], "-0.015%")
-                self.assertEqual(inspect(peer, T * 1000), [[], [], []])
-                self.assertEqual(inspect(sid, "bad value"), [[], [], []])
-                self.assertEqual(inspect(sid, T * 1000, "demo BTC/EUR"), [[], [], []])
+                for missing in (
+                    inspect(peer, T * 1000),
+                    inspect(sid, "bad value"),
+                    inspect(sid, T * 1000, "demo BTC/EUR"),
+                    inspect(sid, T + 60 * 100),
+                    inspect(sid, T * 1000 + 1),
+                ):
+                    self.assertEqual(missing[:2], [[], []])
+                    self.assertEqual(missing[2][0][0], "Decision not found")
                 db.execute("update sessions set active=false where id=%s", (sid,))
                 self.assertEqual(inspect(sid, T * 1000)[0][0][9], "filled")
                 waiting = app.session(db, "waiting", "a")

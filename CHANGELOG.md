@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2 · 2027-01-01
+
+- Use the exact decision close in Unix seconds for both timestamp links,
+  independent of Grafana's displayed time. Continue accepting older links
+  with millisecond timestamps. An unmatched lookup now shows its parameters
+  rather than three empty tables. No change to paper trading or storage.
+
 ## 1.5.1 · 2027-01-01
 
 - Keep decision, performance and return links under the configured `/grafana/`
