@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 runner health timeout
+
+- Allow 15 seconds for the runner's Docker health check, matching the
+  maintenance command. The worker, revision and heartbeat checks are
+  unchanged. Recreate only the runner to apply this Compose change.
+
 ## 1.1.0 lookback cache and paper reset
 
 - Validate strategy history requirements by file content, even when two

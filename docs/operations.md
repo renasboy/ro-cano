@@ -21,6 +21,24 @@ address. If the runner remains unhealthy, inspect
 `./bin/maintenance health`. The runner health check measures worker heartbeats
 and expected revisions, not prices.
 
+If Docker reports `Health check exceeded timeout (5s)` but maintenance says
+`OK`, check the runner's effective timeout. Each probe starts a fresh Python
+process and reads the configured strategies. A large roster can take longer
+than five seconds. The runner now allows 15 seconds. With the existing image
+and unchanged strategy settings, apply the Compose change to the runner only:
+
+```sh
+docker compose up -d --wait --wait-timeout 180 --no-build --no-deps --force-recreate runner
+./bin/maintenance health
+./bin/ro-cano feed
+```
+
+This does not require a reset or a new image. An unchanged revision reuses
+the existing paper wallet. If the probe still times out, check the last
+health log and host resource usage. Do not remove volumes. A worker waiting
+for contiguous candles can be healthy; the feed command reports the
+lookback for each strategy separately.
+
 The setup tests run offline with a read-only filesystem and a temporary
 in-memory `/tmp`. The image has no host tools, dashboard files or test
 database. Tests that require these are skipped intentionally, not counted
