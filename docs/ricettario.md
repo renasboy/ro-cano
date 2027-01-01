@@ -28,6 +28,17 @@ Per avviare la simulazione inserisci STRATEGY=prova nel file .env e lancia
 La versione precedente rimane nello storico. In Grafana controlla capitale,
 decisioni e commissioni incluse nei saldi. Confronta periodi diversi.
 
+## Modificare Maddog e Ro Cano che ritorna
+
+Cerca nel file l'ID della regola che vedi in Grafana. Per cambiare una soglia
+modifica il numero nell'`if` dentro `decide(bot)`. Mantieni l'ID, la rientranza
+e l'ordine: in ogni gruppo vale la prima regola che scatta.
+`m = bot.market` fornisce gli indicatori già calcolati su almeno 1.170 candele
+chiuse. `m.sma8` è la media degli ultimi otto minuti, `m.sma8_2m` è la stessa
+media due minuti fa. Il motore registra i valori letti dalla condizione.
+Per una nuova regola usa un ID univoco nella motivazione, ad esempio
+`reason="B9001 | descrizione"`.
+
 ## Guida rapida alle formule
 
 Ogni candela dura un minuto. Ro Cano decide alla chiusura e simula lo scambio

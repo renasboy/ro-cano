@@ -10,6 +10,7 @@ from pathlib import Path
 from statistics import fmean, pstdev
 from types import SimpleNamespace
 
+from .indicators import Market
 from .paper import OrderSizing, PaperPolicy
 from .risk import RiskPolicy, RiskState, liquidation_value
 
@@ -67,12 +68,46 @@ def _declared_minimum(path, source):
     return minimum or 180
 
 
+@lru_cache(maxsize=4)
+def _strategy_code(path, source):
+    """Start an evidence record at each condition, without evaluating it twice."""
+    tree = ast.parse(source, filename=str(path))
+    for fn in tree.body:
+        if not isinstance(fn, ast.FunctionDef) or fn.name != "decide":
+            continue
+        for node in ast.walk(fn):
+            if isinstance(node, ast.If):
+                begin = ast.copy_location(
+                    ast.Call(
+                        func=ast.Attribute(
+                            ast.Name("bot", ast.Load()), "_begin_rule", ast.Load()
+                        ),
+                        args=[],
+                        keywords=[],
+                    ),
+                    node.test,
+                )
+                node.test = ast.copy_location(
+                    ast.BoolOp(ast.And(), [begin, node.test]), node.test
+                )
+    return compile(
+        ast.fix_missing_locations(tree), str(path), "exec", dont_inherit=True
+    )
+
+
 def load(name):
     if not name.isidentifier() or Path("algo/API_VERSION").read_text().strip() != "1":
         raise ValueError(
             "Invalid strategy or API version / Strategia o versione API non valida"
         )
-    fn = runpy.run_path(f"algo/{name}.py")["decide"]
+    path = Path(f"algo/{name}.py")
+    source = path.read_bytes()
+    if b"bot.market" in source:
+        namespace = {"__file__": str(path), "__name__": "<run_path>"}
+        exec(_strategy_code(path, source), namespace)
+    else:
+        namespace = runpy.run_path(str(path))
+    fn = namespace["decide"]
     if not callable(fn):
         raise TypeError("decide")
     return fn
@@ -384,18 +419,50 @@ class Bot:
         self._cycle_open = gate_open
         return self._cycle_number
 
+    @cached_property
+    def market(self):
+        """One shared snapshot per candle, built only for strategies needing it."""
+        if len(self.bars) < 1170:
+            raise ValueError("bot.market requires 1170 closed candles")
+        return Market(self)
+
+    def _begin_rule(self):
+        if "market" in self.__dict__:
+            self.market.reset()
+        return True
+
+    def _reason(self, reason, side):
+        if (
+            not self._cycle_requested
+            or "market" not in self.__dict__
+            or not isinstance(reason, str)
+        ):
+            return reason
+        rule, sep, note = reason.partition(" | ")
+        if not sep:
+            return reason
+        result = self.market.explain(rule, note, self._cycle_number)
+        if side == "hold":
+            return result + " | entry blocked: conflicting side"
+        if side == "sell" and self.last_action != "buy":
+            return result + " | sell in entry group"
+        return result
+
     def buy(self, percentage=None, reason=""):
         if percentage is None:
             percentage = self.sizing.default_buy_percentage
-        return Decision("buy", percentage, reason)
+        return Decision("buy", percentage, self._reason(reason, "buy"))
 
-    def sell(self, percentage=None, reason=""):
+    def sell(self, percentage=None, reason="", *, overrides=None):
         if percentage is None:
             percentage = self.sizing.default_sell_percentage
+        reason = self._reason(reason, "sell")
+        if overrides is not None and overrides.side == "sell":
+            reason += " | overrides " + overrides.reason.partition(" | ")[0]
         return Decision("sell", percentage, reason)
 
     def hold(self, reason=""):
-        return Decision("hold", 0, reason)
+        return Decision("hold", 0, self._reason(reason, "hold"))
 
 
 def decide(fn, bars, wallet, fee, slippage_bps=0, *, sizing=OrderSizing()):

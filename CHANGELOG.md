@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 single-function strategies
+
+- Maddog and Ro Cano che ritorna now keep their rules in one `decide(bot)`
+  each. The engine provides `bot.market` and collects decision evidence.
+  Pull both repositories before running setup. The changed shared revision
+  archives paper sessions, cancels pending paper orders and starts fresh
+  wallets. It does not sell or transfer positions. Back up first.
+
 ## 1.1.0 runner health timeout
 
 - Allow 15 seconds for the runner's Docker health check, matching the

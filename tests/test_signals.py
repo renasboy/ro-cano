@@ -1,8 +1,11 @@
 """Minute offsets and durable cycle state for closed-bar paper strategies."""
 
+import ast
+import tempfile
 import unittest
 from dataclasses import asdict
 from pathlib import Path
+from unittest.mock import patch
 
 from ro_cano import app
 from ro_cano.engine import Bot, Candle, Wallet, decide, demo, load, replay
@@ -92,6 +95,35 @@ class Signals(unittest.TestCase):
         result = replay(strategy, self.bars[:182], 1000, 0.004)
         self.assertEqual(result["fills"], 2)
 
+    def test_market_records_only_the_winning_condition(self):
+        source = """
+MIN_LOOKBACK = 1170
+
+def decide(bot):
+    m = bot.market
+    bot.trading_cycle(True)
+    if m.sma8 < 0:
+        return bot.hold()
+    if m.sma3 > 0 or m.sma9 > 0:
+        return bot.buy(80, reason="B9001 | example")
+    return bot.hold()
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "algo")
+            path.mkdir()
+            (path / "API_VERSION").write_text("1")
+            (path / "example.py").write_text(source)
+            with patch("ro_cano.engine.Path", lambda name: Path(tmp, name)):
+                fn = load("example")
+        order, bot = decide(fn, self.bars, Wallet(), 0.004)
+        self.assertEqual((order.side, order.pct), ("buy", 80))
+        self.assertEqual(
+            order.reason.split(" | ")[-1].split(", ")[-1],
+            f"sma3={bot.sma(3):.10g}",
+        )
+        self.assertNotIn("sma8=", order.reason)
+        self.assertNotIn("sma9=", order.reason)
+
     def test_ro_cano_che_ritorna_when_installed(self):
         self.check_strategy(
             "ro_cano_che_ritorna",
@@ -157,14 +189,25 @@ class Signals(unittest.TestCase):
                         wallet, decision, bars[i].open, opened_at=bars[i - 1].t
                     )
                 self.assertGreater(wallet.units, 0)  # partial exit
-                inputs = fn.__globals__["RuleInputs"](None, settings.sizing)
-                exception = inputs.entry_group_sell("B-test", "review")
-                self.assertEqual((exception.side, exception.percent), ("sell", 20))
+                bot = Bot(self.bars, Wallet(), 0.004, sizing=settings.sizing)
+                exception = bot.sell(
+                    bot.sizing.entry_group_sell_percentage, reason="B-test | review"
+                )
+                self.assertEqual((exception.side, exception.pct), ("sell", 20))
                 self.assertEqual(OrderSizing().entry_group_sell_percentage, 50)
 
     def check_strategy(self, name, rule_ids):
         if not Path(f"algo/{name}.py").is_file():
             self.skipTest("requires the optional strategy")
+        tree = ast.parse(Path(f"algo/{name}.py").read_text())
+        self.assertEqual(
+            [
+                node.name
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef))
+            ],
+            ["decide"],
+        )
         fn = load(name)
         with self.assertRaisesRegex(ValueError, "1170"):
             decide(fn, self.bars[:1169], Wallet(), 0.004)
