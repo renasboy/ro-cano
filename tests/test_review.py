@@ -47,6 +47,35 @@ class Review(unittest.TestCase):
         with self.assertRaises(ValueError):
             review.report(raw + b" ", first, second, "framework", "image", "old", "new")
 
+    def test_frozen_history_allows_different_warmups_without_loading_a_strategy(self):
+        bars = [demo(1680000000 + i * 60) for i in range(1250 + 90)]
+        end = bars[-1].t
+        name = "my_first_algo"
+        active = dict(strategy=name, revision=app.revision(name), market=app.market)
+        with (
+            patch.object(review, "running", return_value=active),
+            patch.object(app, "history", return_value=bars),
+            patch.object(app, "load", side_effect=AssertionError("not in snapshot")),
+        ):
+            data = review.snapshot(None, name, 90, end)
+        raw = review.encode(data).encode()
+        self.assertEqual(data["lookback"], 1250)
+        self.assertEqual(review.evaluate(raw, name)["lookback"], 180)
+
+        def strategy(bot):
+            bot.sma(450, minutes_ago=800)
+            return bot.hold()
+
+        with patch.object(app, "load", return_value=strategy):
+            self.assertEqual(review.evaluate(raw, name)["lookback"], 1250)
+        with patch.object(
+            app, "load", return_value=lambda bot: bot.sma(450, minutes_ago=801)
+        ):
+            with self.assertRaisesRegex(
+                ValueError, "need 1251 warmup candles, have 1250"
+            ):
+                review.evaluate(raw, name)
+
     def test_pins_and_pauses(self):
         active, raw = sample()
         first = review.evaluate(raw, active["strategy"])

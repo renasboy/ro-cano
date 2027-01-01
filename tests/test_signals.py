@@ -211,7 +211,7 @@ def decide(bot):
         bars = [demo(i * 60) for i in range(1216)]
         for name, settings in selected.items():
             with self.subTest(name=name):
-                self.assertEqual(settings.lookback, 1170)
+                self.assertEqual(settings.lookback, app.cfg["lookback"])
                 fn = load(name)
                 wallet = Wallet()
                 policy = PaperPolicy(0.004, 5, 5)
@@ -243,11 +243,17 @@ def decide(bot):
             ],
             ["decide"],
         )
+        self.assertNotIn(
+            "MIN_LOOKBACK",
+            {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)},
+        )
         fn = load(name)
         _, bot = decide(fn, self.bars, Wallet(), 0.004)
         self.assertEqual(bot.market.sma300_50m, bot.sma(300, minutes_ago=50))
         self.assertEqual(bot.market.sma50, bot.sma(50))
-        with self.assertRaisesRegex(ValueError, "1170"):
+        with self.assertRaisesRegex(
+            ValueError, "Insufficient history: need 1170 closed candles, have 1169"
+        ):
             decide(fn, self.bars[:1169], Wallet(), 0.004)
         report = replay(
             fn, [demo(i * 60) for i in range(1260)], 1000, 0.004, 1170, slippage_bps=5

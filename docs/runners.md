@@ -45,12 +45,26 @@ one strategy without delaying a peer that needs less history.
 
 ### History and order sizes
 
-Declare `MIN_LOOKBACK = 1170` once at the top of a strategy that needs that
-many consecutive one-minute candles. Use a literal integer from 180 to
-43,200. The runner reads the declaration without executing the strategy.
-With no per-runner `lookback`, it uses the larger of the global lookback and
-the declared minimum. An explicit lower value fails validation. The same
-minimum applies to standalone checks and backtests.
+Omit `lookback` in `etc/runners.toml` for normal use. The global setting
+in `etc/ro-cano.toml` is the starting window (180 by default). A per-runner
+value sets a different starting window, not a ceiling. Existing strategies
+with a literal `MIN_LOOKBACK` still work. New ones do not need it.
+
+When a helper raises `Insufficient history`, the worker requests the required
+number of consecutive closed candles from the database. It retries the same
+close immediately if the candles are available. If not, it waits, keeps its
+heartbeat and writes no decision, order or wallet change. The worker remembers
+the larger window until restart. A missing minute breaks the sequence.
+The worker logs the required and available counts. `feed` reports the
+configured starting windows, not the workers' in-memory sizes. `check --all`
+shows the warmup used in a synthetic replay.
+
+This works for engine helpers such as `bot.sma`, not arbitrary indexing of
+`bot.bars` or custom errors. The runner only retries the engine's history
+exception. It limits a window to 43,200 candles, subject to retention, and
+stops after 32 attempts if a strategy keeps asking for more. A default backtest
+can grow its warmup without shortening the scored interval. An explicit CLI
+`--lookback` fixes the backtest window.
 
 The following settings can be set globally in `etc/ro-cano.toml` or per
 runner in `etc/runners.toml`. Each accepts a percentage greater than zero
@@ -87,7 +101,6 @@ does not exist, include the first block to keep the default example active.
 
 ```toml
 [runners.my_first_algo]
-lookback = 180
 
 [runners.ro_cano_che_ritorna]
 default_sell_percentage = 100
@@ -101,8 +114,8 @@ entry_group_sell_percentage = 50
 ./bin/ro-cano orders ro_cano_che_ritorna
 ```
 
-The two sizing fields are optional. Both ports declare their own 1,170-minute
-minimum (SMA450 at a 720-minute offset). If Kraken has
+The two sizing fields are optional. Both ports currently need 1,170 minutes
+(SMA450 at a 720-minute offset). If Kraken has
 only bootstrapped 720 minutes, wait for the remaining 450. Gaps interrupt
 warmup. A 300-minute backtest needs 1,470 consecutive closes. Check the
 **Latest decisions** panel for the strategy, session, requested percentage,

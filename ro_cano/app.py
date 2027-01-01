@@ -18,6 +18,7 @@ from psycopg.types.json import Jsonb
 from .engine import (
     Candle,
     Decision,
+    InsufficientHistory,
     Wallet,
     decide,
     demo,
@@ -254,7 +255,44 @@ def register(db, name):
         return {key: session(db, key, rev) for key, rev in revisions.items()}
 
 
-def run(db, sid, fn, now):
+def contiguous_count(bars, end):
+    """Count only the uninterrupted suffix ending at the requested close."""
+    available = 0
+    for bar in reversed(bars):
+        if bar.t != end - available * 60:
+            break
+        available += 1
+    return available
+
+
+def more_history(current, error):
+    """Grow strictly, subject to the same retention and size limits as profiles."""
+    needed = error.required
+    if not current < needed <= 43200 or cfg["retention_days"] < needed / 1440 + 1:
+        raise ValueError(
+            f"{error}; cannot extend the window within the configured limits"
+        ) from error
+    return needed
+
+
+class HistoryWindow:
+    """One per worker. Remember a shortage even if no decision was written."""
+
+    def __init__(self):
+        self.required = 0
+        self.waiting_since = None
+
+    def wait(self, sid, now, available):
+        if self.waiting_since != now:
+            print(
+                f"Session {sid}: Insufficient history for {market}; "
+                f"need {self.required} consecutive closed candles, have {available}. Waiting.",
+                flush=True,
+            )
+            self.waiting_since = now
+
+
+def run(db, sid, fn, now, window=None):
     with db.transaction():
         row = db.execute(
             """select wallet,paper_settings,paused,worker_seen_at is null or
@@ -278,21 +316,35 @@ def run(db, sid, fn, now):
         ):
             return
         settings = Profile.restore(row[1])
-        n = settings.lookback
-        bars = history(db, n, now)
-        if len(bars) != n or bars[-1].t != now or bars[0].t != now - 60 * (n - 1):
-            print("Waiting for contiguous closed candles", market)
-            return
+        if window is None:
+            window = HistoryWindow()
+        window.required = max(settings.lookback, window.required)
         wallet = Wallet(**row[0])
         before = (wallet.cycle_number, wallet.cycle_open)
-        d, b = decide(
-            fn,
-            bars,
-            wallet,
-            settings.policy.fee,
-            settings.policy.slippage_bps,
-            sizing=settings.sizing,
-        )
+        # A strategy asking for len(bars) + 1 forever must not keep the
+        # transaction locked or force an unbounded series of queries.
+        for _ in range(32):
+            bars = history(db, window.required, now)
+            available = contiguous_count(bars, now)
+            if available != window.required:
+                window.wait(sid, now, available)
+                return
+            try:
+                d, b = decide(
+                    fn,
+                    bars,
+                    wallet,
+                    settings.policy.fee,
+                    settings.policy.slippage_bps,
+                    sizing=settings.sizing,
+                )
+                break
+            except InsufficientHistory as error:
+                window.required = more_history(window.required, error)
+        else:
+            raise ValueError(
+                "Strategy did not settle on a history window after 32 attempts"
+            )
         if before != (wallet.cycle_number, wallet.cycle_open):
             db.execute(
                 "update sessions set wallet=%s where id=%s",
@@ -535,15 +587,42 @@ def backtest(
     return replay(fn, bars, initial, commission, lookback, **options)
 
 
+def replay_with_history(fn, settings, read_bars, *, lookback=None, **options):
+    """Retry a short warmup without changing the scored interval or using future bars."""
+    warmup = settings.lookback if lookback is None else lookback
+    for _ in range(32):
+        bars = read_bars(warmup)
+        try:
+            result = backtest(fn, bars, settings=settings, lookback=warmup, **options)
+        except InsufficientHistory as error:
+            if lookback is not None:
+                raise
+            warmup = more_history(warmup, error)
+        else:
+            return bars, warmup, result
+    raise ValueError("Strategy did not settle on a history window after 32 attempts")
+
+
+def replay_from_db(db, fn, settings, end, length, **options):
+    def read(warmup):
+        bars = history(db, warmup + length, end)
+        if contiguous_count(bars, end) != warmup + length:
+            raise ValueError(
+                f"Requested history unavailable: need contiguous history of {warmup} warmup + {length} scored closed candles ending at {end}"
+            )
+        return bars
+
+    return replay_with_history(fn, settings, read, **options)
+
+
 def check(name):
-    fn = load(name)
-    settings = profile(name)
-    print(
-        name,
-        backtest(
-            fn, [demo(i * 60) for i in range(settings.lookback + 90)], settings=settings
-        ),
-    )
+    def sample(warmup):
+        # Fix the scored window at the same non-negative time on every retry.
+        end = 43200 + 90
+        return [demo(i * 60) for i in range(end - 90 - warmup, end)]
+
+    _, warmup, result = replay_with_history(load(name), profile(name), sample)
+    print(name, dict(lookback=warmup, **result))
 
 
 def utc_minute(value):
@@ -696,6 +775,7 @@ def main():
             info = feed_status(db, int(time.time()))
             if cmd == "feed":
                 info["paper_only"] = True
+                info["lookback_mode"] = "minimum; workers extend on demand"
                 info["lookbacks"] = {
                     key: settings.lookback
                     for key, settings in selected(
@@ -742,21 +822,19 @@ def main():
                     raise SystemExit(
                         f"{item} requires at least {minimum} closed minutes"
                     )
-            bars = history(db, lookback + length, end)
-            if len(bars) != lookback + length or bars[-1].t != end:
-                raise SystemExit("Requested history unavailable")
             options = {} if a.slippage_bps is None else {"slippage_bps": a.slippage_bps}
             results = []
             for item, fn, rev in functions:
                 settings = profile(item)
-                warmup = settings.lookback if a.lookback is None else a.lookback
-                result = backtest(
+                _, warmup, result = replay_from_db(
+                    db,
                     fn,
-                    bars[lookback - warmup :],
+                    settings,
+                    end,
+                    length,
                     initial=a.capital,
                     commission=a.fee,
-                    lookback=warmup,
-                    settings=settings,
+                    lookback=a.lookback,
                     **options,
                 )
                 result.update(start=end - length * 60, end=end, lookback=warmup)

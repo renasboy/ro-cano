@@ -43,16 +43,18 @@ def snapshot(db, name, minutes, end=None):
     if not end or end > now or end % 60:
         raise ValueError("No closed history at the requested end")
     active = running(db, name)
-    warmup = app.profile(name).lookback
-    bars = app.history(db, warmup + minutes, end)
-    if (
-        len(bars) != warmup + minutes
-        or bars[-1].t != end
-        or any(b.t - a.t != 60 for a, b in zip(bars, bars[1:]))
-    ):
+    # Export an available history buffer, never execute a strategy here.
+    # Both isolated replays may extend their warmup within the same snapshot.
+    floor = app.profile(name).lookback
+    limit = min(43200, (app.cfg["retention_days"] - 1) * 1440)
+    bars = app.history(db, minutes + limit, end)
+    available = app.contiguous_count(bars, end)
+    if available < floor + minutes:
         raise ValueError(
             "Need contiguous history, including warmup. Check history-status."
         )
+    bars = bars[-available:]
+    warmup = available - minutes
     return dict(
         active=active,
         end=end,
@@ -69,16 +71,26 @@ def evaluate(raw, name):
     settings = app.profile(data["active"]["strategy"])
     if (
         data["active"]["market"] != app.market
-        or data["lookback"] != settings.lookback
-        or len(bars) != settings.lookback + (data["end"] - data["start"]) // 60
+        or not settings.lookback <= data["lookback"] <= 43200
+        or len(bars) != data["lookback"] + (data["end"] - data["start"]) // 60
         or bars[-1].t != data["end"]
     ):
         raise ValueError("Snapshot and configuration disagree")
     revision = app.revision(name)
-    metrics = app.backtest(app.load(name), bars, settings=settings)
+    minutes = (data["end"] - data["start"]) // 60
+
+    def read(warmup):
+        if warmup > data["lookback"]:
+            raise ValueError(
+                f"Insufficient history in snapshot: need {warmup} warmup candles, have {data['lookback']}"
+            )
+        return bars[-(minutes + warmup) :]
+
+    _, warmup, metrics = app.replay_with_history(app.load(name), settings, read)
     return dict(
         strategy=name,
         revision=revision,
+        lookback=warmup,
         snapshot=hashlib.sha256(raw).hexdigest(),
         metrics=metrics,
     )

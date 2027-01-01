@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 import psycopg
 
 from ro_cano import app, health
-from ro_cano.engine import Wallet, decide, demo
+from ro_cano.engine import InsufficientHistory, Wallet, decide, demo
 from ro_cano.profiles import Profile, profiles
 
 FIRST, SECOND = "my_first_algo", "boring_but_safe"
@@ -181,7 +181,7 @@ class Profiles(unittest.TestCase):
             all(c.kwargs["sizing"] == settings.sizing for c in traced.call_args_list)
         )
 
-    def test_single_strategy_demo_respects_declared_history(self):
+    def test_single_strategy_demo_seeds_configured_floor(self):
         if not Path("algo/maddog.py").is_file():
             self.skipTest("requires the optional strategy")
         db = MagicMock()
@@ -194,8 +194,104 @@ class Profiles(unittest.TestCase):
                 app, "insert_candles", side_effect=lambda db, rows: len(list(rows))
             ),
         ):
-            self.assertEqual(app.selected("maddog")["maddog"].lookback, 1170)
-            self.assertEqual(app.ingest(db, T), 1170 + 360 + 1)
+            self.assertEqual(app.selected("maddog")["maddog"].lookback, 180)
+            self.assertEqual(app.ingest(db, T), 180 + 360 + 1)
+
+    def test_worker_waits_for_contiguous_history_then_retries(self):
+        bars = [demo(i * 60) for i in range(1250)]
+        settings = Profile.from_settings(BASE, 30)
+        window = app.HistoryWindow()
+        db = MagicMock()
+        db.execute.return_value.fetchone.side_effect = [
+            entry
+            for _ in range(3)
+            for entry in ((asdict(Wallet()), settings.stored(), False, True), None)
+        ]
+        calls = []
+
+        def strategy(bot):
+            calls.append(len(bot.bars))
+            bot.trading_cycle(True)
+            bot.sma(450, minutes_ago=800)
+            return bot.buy(90)
+
+        def history(db, n, now):
+            return [bar for bar in bars if bar.t <= now][-n:]
+
+        with (
+            patch.object(app, "history", side_effect=history),
+            redirect_stdout(io.StringIO()) as log,
+        ):
+            app.run(db, 3, strategy, bars[-2].t, window)
+            self.assertEqual(calls, [180])
+            self.assertEqual(window.required, 1250)
+            self.assertIn(
+                "need 1250 consecutive closed candles, have 1249", log.getvalue()
+            )
+            original = bars[50]
+            bars[50] = demo(-60)
+            app.run(db, 3, strategy, bars[-1].t, window)
+            self.assertEqual(calls, [180])
+            self.assertIn("have 1199", log.getvalue())
+            self.assertFalse(
+                any(
+                    "insert into" in call.args[0] or "set wallet" in call.args[0]
+                    for call in db.execute.call_args_list
+                )
+            )
+            bars[50] = original
+            app.run(db, 3, strategy, bars[-1].t, window)
+        self.assertEqual(calls, [180, 1250])
+        self.assertEqual(
+            sum(
+                "insert into decisions" in c.args[0] for c in db.execute.call_args_list
+            ),
+            1,
+        )
+        self.assertEqual(
+            sum(
+                "insert into paper_orders" in c.args[0]
+                for c in db.execute.call_args_list
+            ),
+            1,
+        )
+        self.assertEqual(
+            sum("set wallet" in c.args[0] for c in db.execute.call_args_list), 1
+        )
+        self.assertEqual(
+            sum("worker_seen_at=" in c.args[0] for c in db.execute.call_args_list), 3
+        )
+
+    def test_history_retry_does_not_hide_unrelated_errors(self):
+        def strategy(bot):
+            raise ValueError("Insufficient history from unrelated code")
+
+        with self.assertRaisesRegex(ValueError, "unrelated code"):
+            app.replay_with_history(
+                strategy, app.default, lambda n: [demo(i * 60) for i in range(n + 1)]
+            )
+        with self.assertRaisesRegex(ValueError, "configured limits"):
+            app.more_history(180, InsufficientHistory(43201, 180))
+
+    def test_replay_expands_warmup_but_preserves_scored_minutes(self):
+        bars = [demo(i * 60) for i in range(1250 + 90)]
+
+        def strategy(bot):
+            bot.sma(450, minutes_ago=800)
+            return bot.hold()
+
+        with patch.object(app, "history", side_effect=lambda db, n, end: bars[-n:]):
+            result, warmup, metrics = app.replay_from_db(
+                None, strategy, app.default, bars[-1].t, 90
+            )
+            self.assertEqual((warmup, len(result)), (1250, 1340))
+            self.assertEqual(metrics["fills"], 0)
+            with self.assertRaisesRegex(
+                ValueError, "need 1250 closed candles, have 1170"
+            ):
+                app.replay_from_db(
+                    None, strategy, app.default, bars[-1].t, 90, lookback=1170
+                )
 
     def test_only_changed_profile_changes_revision(self):
         names = roster()

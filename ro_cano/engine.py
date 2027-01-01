@@ -113,9 +113,22 @@ def load(name):
     return fn
 
 
+class InsufficientHistory(ValueError):
+    """Only this error requests more bars. Never retry arbitrary strategy errors."""
+
+    def __init__(self, required, available):
+        self.required = required
+        self.available = available
+        super().__init__(
+            f"Insufficient history: need {required} closed candles, have {available}"
+        )
+
+
 def ema(values, n):
-    if not 1 <= n <= len(values):
-        raise ValueError("Insufficient history / Dati insufficienti")
+    if n < 1:
+        raise ValueError("Expected a positive period")
+    if n > len(values):
+        raise InsufficientHistory(n, len(values))
     out = [fmean(values[:n])]
     for x in values[n:]:
         out.append(out[-1] + (x - out[-1]) * 2 / (n + 1))
@@ -295,8 +308,10 @@ class Bot:
         return SimpleNamespace(upper=mean + width, lower=mean - width)
 
     def window(self, n):
-        if not 1 <= n <= len(self.p):
-            raise ValueError("Insufficient history / Dati insufficienti")
+        if not 1 <= n:
+            raise ValueError("Expected a positive period")
+        if n > len(self.p):
+            raise InsufficientHistory(n, len(self.p))
         return self.p[-n:]
 
     def get_rsi(self, n=14):
@@ -307,8 +322,10 @@ class Bot:
 
     def wilder_rsi(self, n=14):
         """Wilder smoothing, seeded at the beginning of the available history."""
-        if not isinstance(n, int) or not 1 <= n < len(self.p):
-            raise ValueError("Insufficient history / Dati insufficienti")
+        if not isinstance(n, int) or n < 1:
+            raise ValueError("Expected a positive period")
+        if n >= len(self.p):
+            raise InsufficientHistory(n + 1, len(self.p))
         changes = [b - a for a, b in zip(self.p, self.p[1:])]
         gain = fmean(max(v, 0) for v in changes[:n])
         loss = fmean(max(-v, 0) for v in changes[:n])
@@ -361,7 +378,7 @@ class Bot:
             )
         end = len(self.p) - minutes_ago
         if end < n:
-            raise ValueError("Insufficient history / Dati insufficienti")
+            raise InsufficientHistory(n + minutes_ago, len(self.p))
         return self.p[end - n : end]
 
     @staticmethod
@@ -511,7 +528,7 @@ def replay(
     if not isfinite(capital) or capital <= 0 or not 0 <= minimum_value < float("inf"):
         raise ValueError("Invalid capital or minimum portfolio value")
     if len(bars) <= lookback:
-        raise ValueError("Insufficient history / Dati insufficienti")
+        raise InsufficientHistory(lookback + 1, len(bars))
     if any(b.t - a.t != 60 for a, b in zip(bars, bars[1:])):
         raise ValueError("History gap / Dati mancanti")
     policy = PaperPolicy(fee, slippage_bps, minimum_order_value)

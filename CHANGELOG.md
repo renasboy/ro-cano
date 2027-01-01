@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 history on demand
+
+- Both large strategies now request history through the engine helpers,
+  without a duplicate constant or per-runner setting. Workers retry only
+  a history shortage, wait for consecutive candles and keep their heartbeat.
+  The paper check and backtests can extend warmup without shifting scored dates.
+  Pull both repos and back up first. This revision starts fresh paper sessions.
+
 ## 1.1.0 strategy-owned indicators
 
 - Maddog and Ro Cano che ritorna now define their own averages, offsets,

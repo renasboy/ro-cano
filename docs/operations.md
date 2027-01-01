@@ -37,7 +37,8 @@ This does not require a reset or a new image. An unchanged revision reuses
 the existing paper wallet. If the probe still times out, check the last
 health log and host resource usage. Do not remove volumes. A worker waiting
 for contiguous candles can be healthy; the feed command reports the
-lookback for each strategy separately.
+starting lookback for each strategy separately. The worker log shows any
+larger requirement and how many consecutive minutes are available.
 
 The setup tests run offline with a read-only filesystem and a temporary
 in-memory `/tmp`. The image has no host tools, dashboard files or test
@@ -272,7 +273,9 @@ Replay retained candles and compare strategies on identical data.
 The optional lookback, capital, commission and slippage overrides apply only
 to the backtest. Defaults come from each strategy profile or the server configuration. Reports
 record parameters, algorithm revision, date range and results in PostgreSQL.
-Include sufficient warmup history before the first date. Limit 366 days and
+Without `--lookback`, the replay requests more warmup as needed, keeping the
+scored dates fixed. An explicit `--lookback` fixes the number of warmup candles.
+Include sufficient history before the first date. Limit 366 days and
 ten distinct strategies per comparison. Start with a small range, especially
 for strategies repeatedly computing long indicators. Demo seed supplies 360
 minutes after warmup. The replay uses a read-only historical window and never

@@ -43,7 +43,7 @@ m.change_55m_pct = bot.percent_change(m.sma300, m.sma300_55m)
 ```
 
 La media richiede 355 candele chiuse (300 + 55), meno delle 1.170 attuali.
-Aumenta `MIN_LOOKBACK` solo se serve più storico. Usa il nuovo nome nella
+Il runner richiede più storico se necessario. Usa il nuovo nome nella
 condizione. Prima di eliminare una definizione, controlla se è usata in
 altre formule o regole. Il motore registra i valori letti dalla condizione.
 Per una nuova regola usa un ID univoco nella motivazione, ad esempio
@@ -60,9 +60,10 @@ Configura questi valori in `etc/runners.toml`. La percentuale scritta nella
 regola ha la precedenza: deve essere maggiore di 0 e al massimo 100.
 `hold()` o `None` significa attendere.
 
-Per richiedere più storico, scrivi `MIN_LOOKBACK = 1170` prima di `decide`.
 Una SMA a 450 minuti calcolata 720 minuti fa richiede 1.170 chiusure.
-Non serve ripetere il valore in `runners.toml`. In **Latest decisions** trovi
+Il runner richiede automaticamente le candele mancanti. Se non sono
+disponibili, aspetta senza creare ordini. Non serve impostare il numero
+nel file della strategia o in `runners.toml`. In **Latest decisions** trovi
 strategia, sessione, percentuale richiesta e motivo. Una richiesta non è
 un ordine eseguito.
 

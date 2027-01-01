@@ -15,12 +15,13 @@ def worker(name, sid, expected):
     if app.revision(name) != expected:
         raise SystemExit("Strategy or settings changed. Restart the runner.")
     fn = app.load(name)
+    window = app.HistoryWindow()
     with psycopg.connect("", autocommit=True) as db:
         app.require_schema(db)
         while True:
             try:
                 now = int(time.time()) // 60 * 60
-                if app.run(db, sid, fn, now) is False:
+                if app.run(db, sid, fn, now, window) is False:
                     return
             except psycopg.OperationalError:
                 raise

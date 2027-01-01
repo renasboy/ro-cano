@@ -31,8 +31,8 @@ m.sma300_55m = bot.sma(300, minutes_ago=55)
 m.change_55m_pct = bot.percent_change(m.sma300, m.sma300_55m)
 ```
 
-The average needs 355 closes, within the current 1,170. Raise the strategy's
-`MIN_LOOKBACK` if you need more. Use the new name in a rule below. With
+The average needs 355 closes. The runner requests more history if needed.
+Use the new name in a rule below. With
 `bot.trading_cycle` and a reason like `B9001 | description`, the engine records
 the values used by the matching condition. Check all uses before deleting a
 definition. Changes in one file do not change the other strategy's indicators.
@@ -46,9 +46,9 @@ omitted, the percentages come from `default_buy_percentage` and
 in the rule wins. Use a number above zero through 100. Returning None
 means hold. Keep functions deterministic.
 
-Set a literal `MIN_LOOKBACK = 1170` above `decide` when you need more history.
-For example, SMA450 at an offset of 720 minutes needs 450 + 720 closes.
-No duplicate runner setting is needed. See [runner settings](runners.md).
+Use the indicator helper directly. For example, SMA450 at an offset of 720
+minutes needs 450 + 720 closes. The helper signals a shortage to the runner.
+No extra constant is needed. See [runner settings](runners.md).
 In **Latest decisions** find the strategy, the requested percentage and
 the reason. A request is not a fill.
 
@@ -77,8 +77,8 @@ rejected. The state belongs to this paper session and is persisted atomically
 with the decision. Avoid process globals. For an example see
 [Ro Cano che ritorna](https://github.com/renasboy/ro-cano-algos/blob/main/ro_cano_che_ritorna.md).
 
-Window lengths cannot exceed the configured lookback. The weekly example needs
-10080 minutes. Inspect boring_but_safe.py for combined conditions. The name
+The runner can extend the starting window up to 43,200 candles, subject to
+retention. The weekly example needs 10,080 minutes. Inspect boring_but_safe.py for combined conditions. The name
 does not guarantee safety. Compare on unseen dates as well as the training period.
 
 ## Additional helpers in 0.2
