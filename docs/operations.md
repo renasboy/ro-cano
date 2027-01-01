@@ -331,6 +331,53 @@ Do not load other intervals or pairs. Earlier data may contain gaps that block
 a backtest. The parser does not fetch the multi-gigabyte ZIP archive itself.
 Public API connectivity and archive files still need checking on your server.
 
+### Compare paper performance
+
+Choose **Paper performance & cycles** in Grafana. Pick the market and time
+range. The upper table compares every active paper session, including paused
+ones, independent of the session filter. Backtests never enter these figures.
+The lower table shows up to 500 position cycles, newest first. Select a
+session to narrow just that table, including an archived session.
+
+```sh
+./bin/ro-cano performance --minutes 1440
+./bin/ro-cano cycles --minutes 1440 --session 10
+```
+
+Both commands are read-only and use the runner. The default is six hours
+ending at the latest stored close. Use `--end 2027-01-01T12:00:00Z` to
+choose a historical end. The selected range can be up to 31 days.
+
+**Shared period.** Start at the first whole minute in the selected range,
+or the latest first decision among participating sessions if later. Stop at
+the last available close at or before the selected end. A session with no
+decisions yet has no results. A missing minute suppresses the entire
+comparison rather than silently skipping a drawdown. Choose a shorter
+range if there is no overlap or a gap. Paused sessions retain their
+holdings and are still marked to market.
+
+**Performance.** Starting and ending equity are cash plus held units at
+the minute close, not hypothetical liquidation values. The return is the
+change divided by starting equity. Drawdown is the largest drop from a
+previous peak within this period, using all minute closes. Exposure is
+the fraction of minutes holding units after the simulated fill. The
+report reconstructs balances from each session's initial capital and
+filled orders, not from its current wallet. Fees and realized P/L count
+fills whose execution candles closed after the start and through the end.
+The change in unrealized P/L is the change in equity less realized P/L.
+End unrealized is the remaining position's value less its cost basis.
+Fees are already included; do not subtract them again. Quote amounts are
+rounded for display.
+
+**Position cycles.** A first buy opens a position. Additional buys and
+partial sales belong to it until a filled 100% sale. This is independent
+of a strategy's internal rule cycle. Rejected, cancelled, pending and
+expired orders do not count. The cycle table uses full cycle totals
+through the selected end, even if the opening buy predates the range.
+Time is measured from the simulated first fill at the execution candle's
+open to the full exit or selected end. An archived open cycle stops at its
+last decision. The table shows the state as of that end, not today's state.
+
 ### Replay a decision
 
 From **Latest decisions**, click the time. In **Replay this decision**

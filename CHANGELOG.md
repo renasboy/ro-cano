@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.5.0 · 2027-01-01
+
+- [Compare paper performance](docs/operations.md#compare-paper-performance)
+  in Grafana or with `bin/ro-cano performance`. Reconstruct the shared
+  interval from filled paper orders and minute closes, with equity, net
+  return, realized and unrealized results, fees, drawdown and exposure.
+- Inspect full and open position cycles in Grafana or with `bin/ro-cano cycles`.
+  Partial sales stay in the same position; rejected orders do not count.
+- Add read-only reporting functions in 012. No new wallet, strategy revision
+  or change to the worker schema. Multi-market execution remains planned.
+
 ## 1.4.0 · 2027-01-01
 
 - [Replay a decision](docs/operations.md#replay-a-decision) against the original

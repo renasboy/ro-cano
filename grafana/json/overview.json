@@ -887,5 +887,13 @@
         }
       }
     ]
-  }
+  },
+  "links": [
+    {
+      "title": "Paper performance & cycles",
+      "type": "link",
+      "url": "../ro-cano-performance/paper-performance?var-market=${market:percentencode}&var-session=${session:percentencode}&${__url_time_range}",
+      "targetBlank": false
+    }
+  ]
 }

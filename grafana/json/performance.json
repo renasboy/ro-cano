@@ -1,0 +1,595 @@
+{
+  "title": "Ro Cano  /  Paper performance",
+  "uid": "ro-cano-performance",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "timezone": "browser",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "${market:text} \u00b7 Paper performance",
+      "description": "All active paper sessions, including paused ones. The session selector affects only the cycle table. The common period starts no earlier than the latest first decision. Values in quote currency. Equity is marked at the close. Realized P/L plus the change in unrealized P/L equals the change in equity before rounding. Fees are already included. No backtests.",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select strategy,session_id,status,starting_equity,ending_equity,return_pct,fees,realized,unrealized_change,ending_unrealized,drawdown_pct,held_minutes,exposure_pct,completed_cycles,start_at,end_at\nfrom paper_performance(${market:sqlstring},$__unixEpochFrom(),$__unixEpochTo())\norder by strategy",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2014"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "strategy"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Strategy"
+              },
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "session_id"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Session"
+              },
+              {
+                "id": "custom.width",
+                "value": 82
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "State"
+              },
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "starting_equity"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Start equity"
+              },
+              {
+                "id": "custom.width",
+                "value": 112
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ending_equity"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "End equity"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "return_pct"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Return %"
+              },
+              {
+                "id": "custom.width",
+                "value": 96
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fees"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Fees"
+              },
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "realized"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Realized P/L"
+              },
+              {
+                "id": "custom.width",
+                "value": 122
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unrealized_change"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "\u0394 unrealized"
+              },
+              {
+                "id": "custom.width",
+                "value": 126
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ending_unrealized"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "End unrealized"
+              },
+              {
+                "id": "custom.width",
+                "value": 135
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "drawdown_pct"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Drawdown %"
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "held_minutes"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Held (min)"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "exposure_pct"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "In position %"
+              },
+              {
+                "id": "custom.width",
+                "value": 122
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "completed_cycles"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Closed cycles"
+              },
+              {
+                "id": "custom.width",
+                "value": 126
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "start_at"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Shared start"
+              },
+              {
+                "id": "custom.width",
+                "value": 185
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "end_at"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Shared end"
+              },
+              {
+                "id": "custom.width",
+                "value": 185
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "title": "Position cycles \u00b7 filled paper orders",
+      "description": "From first buy to full sale, including additional buys and partial sales. Open positions are marked as of the selected end. Fees and realized P/L cover the entire cycle through that end, even if it started before this range. Times refer to the simulated execution open. Archived open positions stop at their last decision.",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 14
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select strategy,session_id,cycle,status,opened_at,closed_at,held_minutes,buys,sells,fees,realized,units_left\nfrom paper_cycles(${market:sqlstring},$__unixEpochFrom(),$__unixEpochTo())\nwhere (${session:sqlstring}='all' or session_id::text=${session:sqlstring})\norder by opened_at desc,session_id limit 500",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "noValue": "\u2014"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "strategy"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Strategy"
+              },
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "session_id"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Session"
+              },
+              {
+                "id": "custom.width",
+                "value": 82
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "status"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "State"
+              },
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "cycle"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Cycle"
+              },
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "opened_at"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "First buy"
+              },
+              {
+                "id": "custom.width",
+                "value": 184
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "closed_at"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Full exit"
+              },
+              {
+                "id": "custom.width",
+                "value": 184
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "held_minutes"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Held (min)"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "buys"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Buys"
+              },
+              {
+                "id": "custom.width",
+                "value": 74
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "sells"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Sells"
+              },
+              {
+                "id": "custom.width",
+                "value": 74
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fees"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Fees"
+              },
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "realized"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Realized P/L"
+              },
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "units_left"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Units left"
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "market",
+        "label": "Market",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "rocpg"
+        },
+        "query": "select market as __value, market || case when market like 'demo %' then ' (synthetic)' else ' (public / imported)' end as __text from (select market, max(worker_seen_at) as seen from sessions where active group by market union all select distinct market, null::timestamptz from candles) feeds group by market order by max(seen) desc nulls last, market",
+        "definition": "select market as __value, market || case when market like 'demo %' then ' (synthetic)' else ' (public / imported)' end as __text from (select market, max(worker_seen_at) as seen from sessions where active group by market union all select distinct market, null::timestamptz from candles) feeds group by market order by max(seen) desc nulls last, market",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "options": []
+      },
+      {
+        "name": "session",
+        "label": "Paper session",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "rocpg"
+        },
+        "query": "select 'All sessions' as __text, 'all' as __value union all (select strategy || ' #' || id, id::text from sessions where market = ${market:sqlstring} order by active desc, id desc)",
+        "definition": "select 'All sessions' as __text, 'all' as __value union all (select strategy || ' #' || id, id::text from sessions where market = ${market:sqlstring} order by active desc, id desc)",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "options": [],
+        "current": {
+          "text": "All sessions",
+          "value": "all"
+        }
+      }
+    ]
+  },
+  "links": [
+    {
+      "title": "Back to paper trading",
+      "type": "link",
+      "url": "../ro-cano/paper-trading?var-market=${market:percentencode}&var-session=${session:percentencode}&${__url_time_range}",
+      "targetBlank": false
+    }
+  ]
+}

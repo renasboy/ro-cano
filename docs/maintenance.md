@@ -54,7 +54,7 @@ Do not run a deployment, backtest or another maintenance task at the same time.
 ```
 
 This permanently clears **all markets'** paper sessions, including wallets,
-pauses, orders, decisions and backtest reports. It does not sell positions.
+pauses, orders, decisions, replay comparisons and backtest reports. It does not sell positions.
 The listener keeps collecting prices. Candles, account observations, manual
 execution and rehearsal ledgers, schema versions, Grafana and settings are
 untouched. Session IDs keep increasing to prevent reuse of old links.

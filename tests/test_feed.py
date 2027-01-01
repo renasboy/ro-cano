@@ -158,6 +158,8 @@ class Feed(unittest.TestCase):
                 "backtest one",
                 "backtest-compare one,two",
                 "history-status",
+                "performance --minutes 120",
+                "cycles --minutes 120 --session 10",
                 "history-gaps --minutes 1170",
                 "history-repair kraken:BTC/EUR --minutes 1170",
                 "history-download kraken:BTC/EUR",
@@ -177,6 +179,8 @@ class Feed(unittest.TestCase):
                     expected = f"compose exec -T runner python -m ro_cano.app {cmd}\n"
                     if cmd.startswith(("history-gaps", "history-repair")):
                         expected = f"compose exec -T runner python -m ro_cano.ops.history {cmd}\n"
+                    if cmd.startswith(("performance", "cycles")):
+                        expected = f"compose exec -T runner python -m ro_cano.ops.performance {cmd}\n"
                     if cmd.startswith("history-import"):
                         expected += "csv data"
                     self.assertEqual(result.stdout, expected)

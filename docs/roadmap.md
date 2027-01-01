@@ -16,7 +16,7 @@ and release checks](acceptance.md). Live trading is not approved by this milesto
 | 1.2 | Verify dynamic history requirements, paper decision details and optional Telegram alerts. Compare the Python version, lockfile, image tags and release notes. |
 | 1.3 | [Recover missing public data](operations.md#history-recovery) for a waiting strategy. Check that the gap closes without duplicating candles, changing a wallet or replaying orders. |
 | 1.4 | [Replay one decision](operations.md#replay-a-decision) from Grafana using the recorded wallet, settings and exact candles. Compare a revised algo without placing orders. |
-| 1.5 | Compare paper performance over one shared interval: starting and ending equity, return, realized and unrealized results, fees, drawdown and time in position. Inspect each position from first buy to full exit, including partial fills and open positions. Keep backtests separate. |
+| 1.5 | [Compare paper performance](operations.md#compare-paper-performance) over one shared interval: starting and ending equity, return, realized and unrealized results, fees, drawdown and time in position. Inspect each position from first buy to full exit, including partial sales and open positions. Keep backtests separate. |
 | 1.6 (planned) | Run the same strategy on multiple exchanges or pairs at once. Isolate price history, wallets, orders and health by market. Verify a feed outage on one market does not stop another. |
 
 ## Acceptance run for 1.0
