@@ -158,6 +158,8 @@ class Feed(unittest.TestCase):
                 "backtest one",
                 "backtest-compare one,two",
                 "history-status",
+                "history-gaps --minutes 1170",
+                "history-repair kraken:BTC/EUR --minutes 1170",
                 "history-download kraken:BTC/EUR",
                 "history-import kraken:BTC/EUR",
             ):
@@ -173,6 +175,8 @@ class Feed(unittest.TestCase):
                         timeout=5,
                     )
                     expected = f"compose exec -T runner python -m ro_cano.app {cmd}\n"
+                    if cmd.startswith(("history-gaps", "history-repair")):
+                        expected = f"compose exec -T runner python -m ro_cano.ops.history {cmd}\n"
                     if cmd.startswith("history-import"):
                         expected += "csv data"
                     self.assertEqual(result.stdout, expected)
@@ -189,7 +193,7 @@ class Feed(unittest.TestCase):
             docker = root / "docker"
             docker.write_text(
                 '#!/bin/sh\necho "$*" >> calls\n'
-                'if [ "$*" = "compose config --images" ]; then echo ro-cano:1.1.0; fi\n'
+                'if [ "$*" = "compose config --images" ]; then echo ro-cano:1.3.0; fi\n'
                 'if [ "$1" = "run" ] && [ -f fail ]; then exit 1; fi\n'
             )
             docker.chmod(0o755)

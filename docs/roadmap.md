@@ -14,6 +14,7 @@ and release checks](acceptance.md). Live trading is not approved by this milesto
 | 1.0 | Run the complete paper workflow from a clean installation and an upgrade. Document recovery and outstanding live checks. |
 | 1.1 | Check [public prices and paper fills](operations.md#data) without exchange keys. Compare a chart marker with its ledger row and confirm that changing the market never mixes prices. |
 | 1.2 | Verify dynamic history requirements, paper decision details and optional Telegram alerts. Compare the Python version, lockfile, image tags and release notes. |
+| 1.3 | [Recover missing public data](operations.md#history-recovery) for a waiting strategy. Check that the gap closes without duplicating candles, changing a wallet or replaying orders. |
 
 ## Acceptance run for 1.0
 

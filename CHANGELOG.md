@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 · 2027-01-01
+
+- The listener now checks active paper strategies for missing closed minutes
+  and recovers public history in the background. Kraken's older minutes use
+  public trades; Bitvavo and Coinbase use paged candles. No API keys, synthetic
+  gap filling, price replacement or replay of historical orders.
+- Add [history-gaps and history-repair](docs/operations.md#history-recovery)
+  and a Grafana wait estimate. The default repair window follows actual strategy
+  demand up to 1440 minutes. Use `etc/history.toml` to opt out.
+- No migration or strategy changes from 1.2.0. Preserve the same settings and
+  strategy revisions to continue existing sessions.
+
 ## 1.2.0 · 2027-01-01
 
 This release collects the changes since the original 1.1.0. Updating

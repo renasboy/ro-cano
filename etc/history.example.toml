@@ -1,0 +1,3 @@
+# Optional local copy: etc/history.toml. Applies to public feeds only.
+# Set false to disable background recovery. Manual commands remain available.
+auto_repair = true

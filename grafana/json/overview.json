@@ -173,7 +173,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select s.strategy, s.id as session_id,\ncase\n  when s.paused then 'Paused'\n  when s.worker_seen_at is null then 'Starting'\n  when s.worker_seen_at < now() - interval '90 seconds' then 'Worker stale'\n  when d.t is not null and not d.processed and d.t < extract(epoch from now())-180 then 'Settlement overdue'\n  when s.history_available < s.history_required then 'Waiting for history'\n  when feed.t is null then 'No candles'\n  when feed.t < extract(epoch from now())-180 then 'Feed stale'\n  when feed.t > extract(epoch from now())+60 then 'Future candle'\n  when d.t is null then 'Awaiting decision'\n  when feed.t - d.t > 180 then 'Decision behind'\n  when d.side <> 'hold' and not d.processed then 'Awaiting settlement'\n  else 'Active'\nend as state,\ncase when s.history_required is not null then s.history_available || ' / ' || s.history_required end as candles,\nupper(d.side) as decision, to_timestamp(d.t) as time,\nfloor(extract(epoch from now())-d.t)::bigint as age_s,\ncase when o.side is not null then upper(o.side) || ' \u00b7 ' || o.state end as last_order,\nnullif(o.reason, '') as order_reason, to_timestamp(o.decision_t) as order_time,\ns.pause_reason, s.worker_seen_at as heartbeat, to_timestamp(s.history_t) as history_checked,\nround(d.equity::numeric,2) as equity, round((s.wallet->>'fees_paid')::numeric,2) as fees,\nround((s.wallet->>'realized_profit')::numeric,2) as realized_profit, left(s.revision,10) as revision\nfrom sessions s\ncross join (select max(t) as t from candles where market = ${market:sqlstring}) feed\nleft join lateral (select t,side,processed,equity from decisions where session_id=s.id order by t desc limit 1) d on true\nleft join lateral (select decision_t,side,state,reason from paper_orders where session_id=s.id order by decision_t desc limit 1) o on true\nwhere s.active and s.market = ${market:sqlstring}\norder by s.strategy",
+          "rawSql": "select s.strategy, s.id as session_id,\ncase\n  when s.paused then 'Paused'\n  when s.worker_seen_at is null then 'Starting'\n  when s.worker_seen_at < now() - interval '90 seconds' then 'Worker stale'\n  when d.t is not null and not d.processed and d.t < extract(epoch from now())-180 then 'Settlement overdue'\n  when s.history_available < s.history_required then 'Waiting for history'\n  when feed.t is null then 'No candles'\n  when feed.t < extract(epoch from now())-180 then 'Feed stale'\n  when feed.t > extract(epoch from now())+60 then 'Future candle'\n  when d.t is null then 'Awaiting decision'\n  when feed.t - d.t > 180 then 'Decision behind'\n  when d.side <> 'hold' and not d.processed then 'Awaiting settlement'\n  else 'Active'\nend as state,\ncase when s.history_required is not null then s.history_available || ' / ' || s.history_required end as candles,\nupper(d.side) as decision, to_timestamp(d.t) as time,\nfloor(extract(epoch from now())-d.t)::bigint as age_s,\ncase when not s.paused and s.worker_seen_at >= now()-interval '90 seconds'\n  and s.history_t = feed.t and extract(epoch from now())-feed.t between 0 and 180\n  and s.history_available < s.history_required\n  then s.history_required - s.history_available end as wait_minutes,\ncase when o.side is not null then upper(o.side) || ' \u00b7 ' || o.state end as last_order,\nnullif(o.reason, '') as order_reason, to_timestamp(o.decision_t) as order_time,\ns.pause_reason, s.worker_seen_at as heartbeat, to_timestamp(s.history_t) as history_checked,\nround(d.equity::numeric,2) as equity, round((s.wallet->>'fees_paid')::numeric,2) as fees,\nround((s.wallet->>'realized_profit')::numeric,2) as realized_profit, left(s.revision,10) as revision\nfrom sessions s\ncross join (select max(t) as t from candles where market = ${market:sqlstring}) feed\nleft join lateral (select t,side,processed,equity from decisions where session_id=s.id order by t desc limit 1) d on true\nleft join lateral (select decision_t,side,state,reason from paper_orders where session_id=s.id order by decision_t desc limit 1) o on true\nwhere s.active and s.market = ${market:sqlstring}\norder by s.strategy",
           "format": "table",
           "datasource": {
             "type": "postgres",
@@ -181,7 +181,7 @@
           }
         }
       ],
-      "description": "All active sessions for the selected market, independent of the session and time filters. Candles = consecutive closes available / required at the last history check. Age is measured from the decision candle. Last order can precede a hold. Click the decision time to inspect it.",
+      "description": "All active sessions for the selected market, independent of the session and time filters. Candles = consecutive closes available / required at the last history check. Age is measured from the decision candle. Last order can precede a hold. Click the decision time to inspect it. Wait (min) assumes one new close per minute and no history repair. It is blank without a current history check.",
       "options": {
         "showHeader": true,
         "cellHeight": "sm"
@@ -383,6 +383,22 @@
               {
                 "id": "custom.width",
                 "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "wait_minutes"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Wait (min)"
+              },
+              {
+                "id": "custom.width",
+                "value": 104
               }
             ]
           },

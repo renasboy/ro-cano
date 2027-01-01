@@ -168,6 +168,45 @@ use `--minutes 90` for the first backtest, or wait for more data. The weekly
 strategy needs 10080 contiguous candles, not just the first public response.
 For monthly helpers use 43200 and at least 31 days of retention.
 
+### History recovery
+
+On public feeds the listener checks for missing closes in the latest window
+needed by active, unpaused workers. It waits for a fresh feed and uses a
+separate connection and exchange client. After a repair attempt it waits
+about 15 minutes before trying again, or about five minutes after an error.
+Check `docker compose logs --tail=80 listener` for progress. To disable only
+automatic recovery, set `auto_repair = false` in `etc/history.toml` (see
+`etc/history.example.toml`). Demo data is never repaired from an exchange.
+
+```sh
+./bin/ro-cano history-gaps
+./bin/ro-cano history-repair kraken:BTC/EUR --minutes 1170
+```
+
+The first command is read-only. It reports gaps in UTC close timestamps,
+consecutive minutes and the estimated wait for each worker if no repair
+occurs. The estimate is unknown if the feed is stale or the checked window
+is too short to tell. The second command is optional. Confirm the configured
+market exactly, and wait for any active repair to finish. It reports the
+number inserted and remaining gaps. Neither command resets paper sessions.
+
+Both commands default to the largest reported need (or the configured
+starting window before a worker reports), up to 1440 minutes. Use
+`--minutes 1` through `--minutes 1440` and optionally `--end 2027-01-01T12:00:00Z`
+to inspect or repair a specific window. The default end is the latest
+stored close, or the current minute boundary if the database is empty.
+For much longer windows use the archive import below.
+
+Bitvavo and Coinbase use public candle pages. Kraken uses recent candles
+and, for older gaps, [public trades](https://docs.kraken.com/api-reference/market-data/get-recent-trades).
+Trades are grouped by UTC minute, deduplicated by exchange ID, and saved
+only once a trade at or beyond the interval end confirms completion. No
+trade means no reconstructed candle. Existing rows are never overwritten.
+A repair stops after 120 page requests or on a failed response. Earlier
+completed pages may already be saved. If needed, retry a smaller range.
+The runner still requires contiguous history and makes decisions only on
+current closes, not on recovered historical minutes.
+
 ### Read the price chart
 
 Select the market at the top of the Ro Cano dashboard. The selector only
@@ -204,6 +243,9 @@ even if the dashboard time range or session filter excludes them. Compare:
   total. A missing minute breaks the sequence. A blank means the worker
   hasn't reported a check yet. A `720 / 1170` worker will not write a
   decision until it has enough. The history time is the last checked close.
+- **Wait (min)** estimates the remaining minutes if a new close arrives
+  every minute and no gaps are filled. A repair can shorten this. It is
+  blank for paused or stale workers or without a current history check.
 - **Decision** and **Age** refer to the latest signal and the elapsed time
   since its candle closed. **Last order** is independent: a later hold does
   not erase a previous fill, cancellation, expiry or rejection. Scroll
@@ -273,7 +315,7 @@ or before end. Each successful page commits separately, so retrying the same
 range after a network error is safe. The final JSON reports missing minutes.
 No missing candles are invented, including no-trade intervals.
 
-Kraken's REST API is limited to the latest 720 candles. For recent data use
+Kraken's OHLC endpoint is limited to the latest 720 candles. For recent data use
 `./bin/ro-cano history-download kraken:BTC/EUR --minutes 300`. For older
 history, download the official [Kraken OHLCVT archive](https://support.kraken.com/articles/360047124832-downloadable-historical-ohlcvt-open-high-low-close-volume-trades-data)
 to your workstation (full archives are very large). Extract the exact BTC/EUR

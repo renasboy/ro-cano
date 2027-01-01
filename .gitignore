@@ -19,3 +19,5 @@ etc/feed.toml
 .health-state*
 
 etc/notifications.toml
+
+etc/history.toml

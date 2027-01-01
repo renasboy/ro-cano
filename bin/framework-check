@@ -29,6 +29,7 @@ if ! git diff --quiet -- etc/ro-cano.toml; then
     }
     cp etc/ro-cano.toml "$stage/etc/ro-cano.toml"
 fi
+if [[ -f etc/history.toml ]]; then cp etc/history.toml "$stage/etc/history.toml"; fi
 if [[ -f etc/notifications.toml ]]; then cp etc/notifications.toml "$stage/etc/notifications.toml"; fi
 if [[ -f etc/runners.toml ]]; then cp etc/runners.toml "$stage/etc/runners.toml"; fi
 if [[ -f etc/feed.toml ]]; then cp etc/feed.toml "$stage/etc/feed.toml"; fi

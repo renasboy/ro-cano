@@ -1,4 +1,4 @@
-# Ro Cano · v1.2.0
+# Ro Cano · v1.3.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Run one or more
 strategies, replay a period and inspect decisions in Grafana. Optional read-only
@@ -62,6 +62,25 @@ For the existing HTTPS site follow [operations](docs/operations.md).
 
 For optional local controls, run `./bin/ro-cano console` and follow the
 [private console guide](docs/console.md). No exchange keys are needed.
+
+## Upgrade to 1.3.0
+
+Back up first. If upgrading from 1.1.0, read the [1.2.0 notes](#upgrade-to-120)
+before pulling. With unchanged engine, strategies and settings, 1.3.0 does
+not start new paper sessions. Run these commands from the checkout:
+
+```sh
+git pull --ff-only
+./bin/setup
+./bin/ro-cano history-gaps
+```
+
+The listener now tries to fill missing public history automatically when the
+feed is fresh. On Kraken it can build older minutes from public trades. No keys
+or manual import are needed for this attempt. Check **Have / need** and
+**Wait (min)** in Grafana. A gap that cannot be verified still blocks a strategy
+that needs it. See [history recovery](docs/operations.md#history-recovery)
+for limits, manual repair and how to opt out.
 
 ## Upgrade to 1.2.0
 
