@@ -98,6 +98,74 @@ These are candle-based calculations. VWAP is an approximation using candle
 typical prices. Wilder RSI depends on the selected history length. All helper
 values exclude future candles.
 
+## Indicators: copy a line into your strategy
+
+One period is one closed minute. The default `minutes_ago=0` ends at the
+latest close. With `minutes_ago=1`, the calculation ends one close earlier.
+In Maddog or Ro Cano che ritorna, put the assignments under `INDICATORI` and
+the `if` in the relevant rule group. These examples show how to read values,
+not a new trading strategy.
+
+### Moving averages and crossovers
+
+```python
+m.sma5 = bot.sma(5)
+m.sma20 = bot.sma(20)
+m.cross_up = bot.sma_crossed_above(5, 20)
+m.cross_down = bot.sma_crossed_below(5, 20)
+```
+
+`m.sma5 > m.sma20` can stay true for many minutes. `m.cross_up` is true only
+when SMA5 was at or below SMA20 on the previous close and is strictly above
+it now. The reverse applies to `m.cross_down`. The two checks need 21 closes.
+Use `bot.sma_crossed_above(5, 20, minutes_ago=1)` to check the previous minute.
+
+### Price range and volume
+
+```python
+m.previous_high = bot.highest_high(20, minutes_ago=1)
+m.previous_low = bot.lowest_low(20, minutes_ago=1)
+m.volume_ratio = bot.relative_volume(20)
+
+if bot.price > m.previous_high and m.volume_ratio > 2:
+    # Latest close is above the earlier high, with more than twice the usual volume.
+    return bot.hold(reason="Range and volume example")
+```
+
+The previous range excludes the latest candle. Without `minutes_ago=1`, its
+high includes the latest wick, so the latest close cannot exceed that high.
+For a lower break compare `bot.price < m.previous_low`. The example returns
+a hold, not an order. The volume ratio already excludes the selected candle
+from its baseline: 1.0 means average, 2.0 means twice the average, not 2%.
+
+| Call | What it returns |
+|---|---|
+| `bot.highest_high(20)`, `bot.lowest_low(20)` | Highest high or lowest low, including wicks. Unlike `bot.highest` and `bot.lowest`, these do not use closes alone. |
+| `bot.donchian(20)` | Channel with `.upper`, `.lower` and `.middle` (halfway between them). |
+| `bot.bollinger_bands(20, 2)` | `.middle` is SMA20; `.upper` and `.lower` are two population standard deviations away. |
+| `bot.average_true_range(14)` | Simple mean of 14 true ranges, including gaps from the previous close. In price units, not percent. Same as `bot.atr` at 14. |
+| `bot.volume`, `bot.volume_ago(3)` | Volume in base units on the latest candle or three minutes earlier. |
+| `bot.average_volume(20)` | Mean volume of 20 candles including the selected candle. |
+| `bot.relative_volume(20)` | Selected volume divided by the mean of the preceding 20. Needs 21 candles. A zero baseline raises `ValueError`, not a history retry. |
+
+### Momentum and earlier values
+
+| Call | What it returns |
+|---|---|
+| `bot.stochastic_k(14)` | Unsmoothed %K: position of the close in the 14-candle high/low range, 0 to 100. Flat range: 50. |
+| `bot.williams_r(14)` | The same position on a -100 to 0 scale. Flat range: -50. |
+| `bot.cci(20)` | Commodity Channel Index: typical price minus its mean, divided by 0.015 times mean absolute deviation. Flat series: 0. |
+| `bot.mfi(14)` | Money Flow Index, 0 to 100. Uses typical price × volume over 14 changes. No directional flow: 50. |
+| `bot.get_rsi(14, minutes_ago=3)` | The same simple RSI as `bot.rsi`, three minutes earlier. This is not Wilder RSI. |
+| `bot.macd_at(3)` | MACD three minutes ago. Read `.value`, `.signal`, `.histogram` or `.trend`. Needs 183 closes. |
+
+Typical price is (high + low + close) / 3. For example, compare the current
+histogram with the earlier one using `bot.macd_histogram > bot.macd_at(3).histogram`.
+You can also use `minutes_ago` with `ema`, `wma`, `roc`, `momentum`, `vwap`,
+`obv` and the period-based helpers above. EMA keeps the original seed at the
+start of the available history. RSI, ATR, MFI, ROC, momentum and OBV need one
+extra candle for the previous value. The runner requests missing history.
+
 ## Compare versions and simulated costs (0.3)
 
 `./bin/ro-cano backtest-compare my_first_algo,boring_but_safe --minutes 300 --capital 1000 --slippage-bps 10`

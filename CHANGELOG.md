@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 indicator helpers
+
+- Add SMA crossings, candle highs and lows, Donchian channels, customizable
+  Bollinger bands and average true range, stochastic %K, Williams %R, CCI,
+  MFI, volume and relative volume. Add historical offsets for more helpers.
+  See the [cookbook](docs/cookbook.md) and [ricettario](docs/ricettario.md).
+  The engine revision changes, so back up before restarting paper sessions.
+
 ## 1.1.0 history on demand
 
 - Both large strategies now request history through the engine helpers,

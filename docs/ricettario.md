@@ -100,6 +100,75 @@ algo/boring_but_safe.py per un esempio. Il nome non garantisce sicurezza.
 
 Il calcolo usa solo candele già chiuse.
 
+## Indicatori: esempi da copiare
+
+Ogni periodo corrisponde a un minuto chiuso. Con `minutes_ago=0` (valore
+predefinito) il calcolo finisce all'ultima chiusura. Con `minutes_ago=1` finisce
+alla chiusura precedente. In Maddog e Ro Cano che ritorna inserisci le
+assegnazioni sotto `INDICATORI` e l'`if` nel gruppo di regole interessato.
+Questi esempi mostrano come leggere i valori, non sono nuove regole operative.
+
+### Medie e incroci
+
+```python
+m.sma5 = bot.sma(5)
+m.sma20 = bot.sma(20)
+m.cross_up = bot.sma_crossed_above(5, 20)
+m.cross_down = bot.sma_crossed_below(5, 20)
+```
+
+`m.sma5 > m.sma20` può restare vero per molti minuti. `m.cross_up` è vero solo
+quando alla chiusura precedente SMA5 era sotto o uguale a SMA20 e adesso è
+strettamente sopra. Per `m.cross_down` vale il contrario. Servono 21 chiusure.
+Per verificare l'incrocio un minuto fa usa `bot.sma_crossed_above(5, 20, minutes_ago=1)`.
+
+### Intervallo dei prezzi e volume
+
+```python
+m.previous_high = bot.highest_high(20, minutes_ago=1)
+m.previous_low = bot.lowest_low(20, minutes_ago=1)
+m.volume_ratio = bot.relative_volume(20)
+
+if bot.price > m.previous_high and m.volume_ratio > 2:
+    # Chiusura sopra il massimo precedente, con più del doppio del volume medio.
+    return bot.hold(reason="Esempio: massimo e volume")
+```
+
+Senza `minutes_ago=1` il massimo comprende anche l'ultima candela, quindi la
+chiusura non può superarlo. Per una rottura al ribasso confronta
+`bot.price < m.previous_low`. L'esempio non invia ordini. Il volume relativo
+esclude già la candela esaminata dalla media: 1,0 indica la media, 2,0 il
+doppio della media, non il 2%.
+
+| Formula | Significato |
+|---|---|
+| `bot.highest_high(20)`, `bot.lowest_low(20)` | Massimo e minimo delle candele, comprese le ombre. `bot.highest` e `bot.lowest` usano solo le chiusure. |
+| `bot.donchian(20)` | Canale con `.upper`, `.lower` e `.middle` (punto medio). |
+| `bot.bollinger_bands(20, 2)` | `.middle` è la SMA20, `.upper` e `.lower` distano due deviazioni standard della popolazione. |
+| `bot.average_true_range(14)` | Media semplice di 14 true range, inclusi i salti rispetto alla chiusura precedente. In unità di prezzo, non in percentuale. Come `bot.atr` a 14. |
+| `bot.volume`, `bot.volume_ago(3)` | Volume in unità della valuta base nell'ultima candela o tre minuti fa. |
+| `bot.average_volume(20)` | Media di 20 volumi, inclusa la candela esaminata. |
+| `bot.relative_volume(20)` | Volume diviso per la media delle 20 candele precedenti. Servono 21 candele. Se la media è zero, genera `ValueError`. |
+
+### Oscillatori e valori precedenti
+
+| Formula | Significato |
+|---|---|
+| `bot.stochastic_k(14)` | %K non smussato: posizione della chiusura tra minimo e massimo, da 0 a 100. Intervallo nullo: 50. |
+| `bot.williams_r(14)` | Stessa posizione su scala da -100 a 0. Intervallo nullo: -50. |
+| `bot.cci(20)` | Commodity Channel Index: differenza tra prezzo tipico e media, divisa per 0,015 volte lo scarto assoluto medio. Serie costante: 0. |
+| `bot.mfi(14)` | Money Flow Index, da 0 a 100. Usa prezzo tipico × volume su 14 variazioni. Senza flussi direzionali: 50. |
+| `bot.get_rsi(14, minutes_ago=3)` | Lo stesso RSI semplice di `bot.rsi`, tre minuti fa. Non è l'RSI di Wilder. |
+| `bot.macd_at(3)` | MACD di tre minuti fa. Leggi `.value`, `.signal`, `.histogram` o `.trend`. Servono 183 chiusure. |
+
+Il prezzo tipico è (massimo + minimo + chiusura) / 3. Per confrontare
+l'istogramma con quello di tre minuti fa usa
+`bot.macd_histogram > bot.macd_at(3).histogram`. Puoi usare `minutes_ago` anche
+con `ema`, `wma`, `roc`, `momentum`, `vwap`, `obv` e gli indicatori con periodo
+descritti sopra. L'EMA mantiene il valore iniziale calcolato all'inizio dello
+storico disponibile. RSI, ATR, MFI, ROC, momentum e OBV richiedono una candela
+in più per la variazione iniziale. Il runner richiede lo storico necessario.
+
 ## Confrontare gli algoritmi (0.3)
 
 ```sh

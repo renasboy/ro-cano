@@ -282,6 +282,10 @@ class Bot:
     def macd_histogram(self):
         return self._macd.histogram
 
+    def macd_at(self, minutes_ago=0):
+        """MACD line, signal, histogram and trend at a closed minute."""
+        return self._macd_at(minutes_ago)
+
     def macd_histogram_at(self, minutes_ago=0):
         """EMA(12) minus EMA(26), less the EMA(9) of that difference."""
         if minutes_ago == 0 and type(minutes_ago) is int:
@@ -292,20 +296,34 @@ class Bot:
     def macd_trend(self):
         return self._macd.trend
 
-    @cached_property
-    def atr(self):
-        bars = self.bars
+    def average_true_range(self, n=14, *, minutes_ago=0):
+        """Simple mean of n true ranges, including gaps from the previous close."""
+        bars = self._closed_window(n, minutes_ago, candles=True, previous=True)
         return fmean(
             max(b.high - b.low, abs(b.high - a.close), abs(b.low - a.close))
-            for a, b in zip(bars[-15:], bars[-14:])
+            for a, b in zip(bars, bars[1:])
         )
 
     @cached_property
-    def bollinger(self):
-        prices = self.window(20)
+    def atr(self):
+        return self.average_true_range()
+
+    def bollinger_bands(self, n=20, deviations=2, *, minutes_ago=0):
+        """Closing-price bands around the SMA, in population standard deviations."""
+        if (
+            type(deviations) not in (int, float)
+            or not isfinite(deviations)
+            or deviations <= 0
+        ):
+            raise ValueError("Expected a positive number of standard deviations")
+        prices = self._closed_window(n, minutes_ago)
         mean = fmean(prices)
-        width = 2 * pstdev(prices)
-        return SimpleNamespace(upper=mean + width, lower=mean - width)
+        width = deviations * pstdev(prices)
+        return SimpleNamespace(upper=mean + width, middle=mean, lower=mean - width)
+
+    @cached_property
+    def bollinger(self):
+        return self.bollinger_bands()
 
     def window(self, n):
         if not 1 <= n:
@@ -314,8 +332,8 @@ class Bot:
             raise InsufficientHistory(n, len(self.p))
         return self.p[-n:]
 
-    def get_rsi(self, n=14):
-        s = self.window(n + 1)
+    def get_rsi(self, n=14, *, minutes_ago=0):
+        s = self._closed_window(n, minutes_ago, previous=True)
         changes = [b - a for a, b in zip(s, s[1:])]
         total = sum(map(abs, changes))
         return 100 * sum(max(0, x) for x in changes) / total if total else 50
@@ -346,17 +364,52 @@ class Bot:
     def change_percentage(self, minutes=0, hours=0, days=0):
         return (self.price / self.price_ago(minutes, hours, days) - 1) * 100
 
-    def vwap(self, n=60):
-        self.window(n)
-        bars = self.bars[-n:]
+    @property
+    def volume(self):
+        """Base units traded in the latest closed candle."""
+        return self.bars[-1].volume
+
+    def volume_ago(self, minutes_ago):
+        return self._closed_window(1, minutes_ago, candles=True)[0].volume
+
+    def average_volume(self, n=20, *, minutes_ago=0):
+        bars = self._closed_window(n, minutes_ago, candles=True)
+        return fmean(bar.volume for bar in bars)
+
+    def relative_volume(self, n=20, *, minutes_ago=0):
+        """Selected candle's volume divided by the mean of the preceding n candles."""
+        bars = self._closed_window(n, minutes_ago, candles=True, previous=True)
+        baseline = fmean(b.volume for b in bars[:-1])
+        if baseline <= 0:
+            raise ValueError(
+                "Relative volume unavailable: previous average volume is zero"
+            )
+        return bars[-1].volume / baseline
+
+    def mfi(self, n=14, *, minutes_ago=0):
+        """Money Flow Index. Equal typical prices count toward neither direction."""
+        bars = self._closed_window(n, minutes_ago, candles=True, previous=True)
+        positive = negative = 0.0
+        previous = (bars[0].high + bars[0].low + bars[0].close) / 3
+        for bar in bars[1:]:
+            typical = (bar.high + bar.low + bar.close) / 3
+            if typical > previous:
+                positive += typical * bar.volume
+            elif typical < previous:
+                negative += typical * bar.volume
+            previous = typical
+        total = positive + negative
+        return 100 * positive / total if total else 50.0
+
+    def vwap(self, n=60, *, minutes_ago=0):
+        bars = self._closed_window(n, minutes_ago, candles=True)
         volume = sum(b.volume for b in bars)
         if volume <= 0:
             raise ValueError("Volume unavailable / Volume non disponibile")
         return sum((b.high + b.low + b.close) / 3 * b.volume for b in bars) / volume
 
-    def obv(self, n=60):
-        self.window(n + 1)
-        bars = self.bars[-(n + 1) :]
+    def obv(self, n=60, *, minutes_ago=0):
+        bars = self._closed_window(n, minutes_ago, candles=True, previous=True)
         return sum(
             b.volume * ((b.close > a.close) - (b.close < a.close))
             for a, b in zip(bars, bars[1:])
@@ -366,7 +419,7 @@ class Bot:
     def month(self):
         return self.stats(43200)
 
-    def _closed_window(self, n, minutes_ago):
+    def _closed_window(self, n, minutes_ago, *, candles=False, previous=False):
         if (
             type(n) is not int
             or type(minutes_ago) is not int
@@ -376,10 +429,14 @@ class Bot:
             raise ValueError(
                 "Expected a positive period and a nonnegative minute offset"
             )
+        # A change or true range needs the close immediately before the period.
+        if previous:
+            n += 1
         end = len(self.p) - minutes_ago
         if end < n:
             raise InsufficientHistory(n + minutes_ago, len(self.p))
-        return self.p[end - n : end]
+        series = self.bars if candles else self.p
+        return series[end - n : end]
 
     @staticmethod
     def percent_change(value, reference):
@@ -390,20 +447,72 @@ class Bot:
         """Mean of n closes ending minutes_ago closed minutes before now."""
         return fmean(self._closed_window(n, minutes_ago))
 
-    def ema(self, n):
-        return ema(self.p, n)[-1]
+    def ema(self, n, *, minutes_ago=0):
+        """Use the same initial SMA seed for current and earlier EMA values."""
+        self._closed_window(n, minutes_ago)
+        prices = self.p[: len(self.p) - minutes_ago] if minutes_ago else self.p
+        return ema(prices, n)[-1]
 
-    def wma(self, n):
-        return sum(i * x for i, x in enumerate(self.window(n), 1)) * 2 / (n * (n + 1))
+    def wma(self, n, *, minutes_ago=0):
+        prices = self._closed_window(n, minutes_ago)
+        return sum(i * x for i, x in enumerate(prices, 1)) * 2 / (n * (n + 1))
+
+    def sma_crossed_above(self, fast, slow, *, minutes_ago=0):
+        """Was at or below on the preceding close, strictly above on this close."""
+        first = self.sma(fast, minutes_ago=minutes_ago)
+        second = self.sma(slow, minutes_ago=minutes_ago)
+        prev_first = self.sma(fast, minutes_ago=minutes_ago + 1)
+        prev_second = self.sma(slow, minutes_ago=minutes_ago + 1)
+        return prev_first <= prev_second and first > second
+
+    def sma_crossed_below(self, fast, slow, *, minutes_ago=0):
+        return self.sma_crossed_above(slow, fast, minutes_ago=minutes_ago)
+
+    def highest_high(self, n=20, *, minutes_ago=0):
+        return max(
+            bar.high for bar in self._closed_window(n, minutes_ago, candles=True)
+        )
+
+    def lowest_low(self, n=20, *, minutes_ago=0):
+        return min(bar.low for bar in self._closed_window(n, minutes_ago, candles=True))
+
+    def donchian(self, n=20, *, minutes_ago=0):
+        """Channel including the selected candle. Use minutes_ago=1 for the prior range."""
+        bars = self._closed_window(n, minutes_ago, candles=True)
+        upper = max(bar.high for bar in bars)
+        lower = min(bar.low for bar in bars)
+        return SimpleNamespace(upper=upper, middle=(upper + lower) / 2, lower=lower)
+
+    def stochastic_k(self, n=14, *, minutes_ago=0):
+        """Unsmoothed %K: position of the close in the high/low range, from 0 to 100."""
+        channel = self.donchian(n, minutes_ago=minutes_ago)
+        width = channel.upper - channel.lower
+        if not width:
+            return 50.0
+        return 100 * (self.price_ago(minutes_ago) - channel.lower) / width
+
+    def williams_r(self, n=14, *, minutes_ago=0):
+        """Williams %R, from -100 to 0, on the same range as stochastic %K."""
+        return self.stochastic_k(n, minutes_ago=minutes_ago) - 100
+
+    def cci(self, n=20, *, minutes_ago=0):
+        """Commodity Channel Index from typical prices and mean absolute deviation."""
+        bars = self._closed_window(n, minutes_ago, candles=True)
+        prices = [(b.high + b.low + b.close) / 3 for b in bars]
+        mean = fmean(prices)
+        deviation = fmean(abs(price - mean) for price in prices)
+        return (prices[-1] - mean) / (0.015 * deviation) if deviation else 0.0
 
     def price_ago(self, minutes=0, hours=0, days=0):
         return self.window(minutes + 60 * hours + 1440 * days + 1)[0]
 
-    def roc(self, n):
-        return (self.price / self.price_ago(n) - 1) * 100
+    def roc(self, n, *, minutes_ago=0):
+        prices = self._closed_window(n, minutes_ago, previous=True)
+        return (prices[-1] / prices[0] - 1) * 100
 
-    def momentum(self, n):
-        return self.price - self.price_ago(n)
+    def momentum(self, n, *, minutes_ago=0):
+        prices = self._closed_window(n, minutes_ago, previous=True)
+        return prices[-1] - prices[0]
 
     def is_rising(self, minutes):
         return self.momentum(minutes) > 0
