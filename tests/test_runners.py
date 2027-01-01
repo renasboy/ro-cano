@@ -2,14 +2,17 @@ import io
 import json
 import os
 import sys
+import tempfile
 import unittest
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from dataclasses import asdict
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import psycopg
 
 from ro_cano import app, health
+from ro_cano.engine import Wallet, decide, demo
 from ro_cano.profiles import Profile, profiles
 
 FIRST, SECOND = "my_first_algo", "boring_but_safe"
@@ -62,6 +65,126 @@ class Profiles(unittest.TestCase):
         ):
             with self.subTest(config=config), self.assertRaises(ValueError):
                 profiles(BASE, config)
+
+    def test_default_sizes_and_explicit_rules(self):
+        base, selected = profiles(
+            BASE,
+            {
+                "runners": {
+                    FIRST: {
+                        "default_buy_percentage": 12.5,
+                        "default_sell_percentage": 60,
+                    },
+                    SECOND: {"default_buy_percentage": 30},
+                }
+            },
+        )
+        settings = selected[FIRST]
+        self.assertEqual(Profile.restore(settings.stored()), settings)
+        legacy = base.stored()
+        del legacy["sizing"]
+        self.assertEqual(Profile.restore(legacy), base)
+        self.assertEqual(selected[SECOND].sizing.default_sell_percentage, 100)
+        bars = [demo(i * 60) for i in range(182)]
+        _, bot = decide(
+            lambda b: b.buy(), bars, Wallet(), 0.004, sizing=settings.sizing
+        )
+        self.assertEqual((bot.buy().pct, bot.sell().pct), (12.5, 60))
+        self.assertEqual((bot.buy(90).pct, bot.sell(80).pct), (90, 80))
+        self.assertEqual(bot.hold().pct, 0)
+        for key in (
+            "default_buy_percentage",
+            "default_sell_percentage",
+            "entry_group_sell_percentage",
+        ):
+            for value in (0, -1, 101, True, float("nan")):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    profiles(BASE, {"runners": {FIRST: {key: value}}})
+
+    def test_minimum_without_importing_strategy(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch("ro_cano.engine.Path", side_effect=lambda file: Path(tmp, file)),
+        ):
+            module = Path(tmp, "algo", "sample.py")
+            module.parent.mkdir()
+            module.write_text(
+                "MIN_LOOKBACK = 1170\nraise AssertionError('not a runner')\n"
+            )
+
+            def configured(**settings):
+                return profiles(BASE, {"runners": {"sample": settings}})[1]["sample"]
+
+            self.assertEqual(configured().lookback, 1170)
+            self.assertEqual(configured(lookback=1500).lookback, 1500)
+            with self.assertRaisesRegex(ValueError, "1170"):
+                configured(lookback=900)
+            module.write_text("MIN_LOOKBACK = 1200\n")
+            self.assertEqual(configured().lookback, 1200)
+            for value in ("True", "100", "50000", "1000 + 170"):
+                module.write_text(f"MIN_LOOKBACK = {value}\n")
+                with self.assertRaisesRegex(ValueError, "MIN_LOOKBACK"):
+                    configured()
+
+    def test_session_snapshot_and_replay_use_same_sizes(self):
+        settings = profiles(
+            BASE,
+            {
+                "runners": {
+                    FIRST: {
+                        "default_buy_percentage": 22.5,
+                        "default_sell_percentage": 65,
+                    }
+                }
+            },
+        )[1][FIRST]
+        bars = [demo(i * 60) for i in range(182)]
+
+        def strategy(bot):
+            return bot.sell() if bot.has_position else bot.buy()
+
+        db = MagicMock()
+        db.execute.return_value.fetchone.side_effect = [
+            (asdict(Wallet()), settings.stored(), False, False),
+            None,
+        ]
+        with (
+            patch.object(app, "history", return_value=bars[:180]),
+            redirect_stdout(io.StringIO()),
+        ):
+            app.run(db, 3, strategy, bars[179].t)
+        decision, order = [
+            c.args[1]
+            for c in db.execute.call_args_list
+            if c.args[0].startswith("insert into")
+        ]
+        self.assertEqual((decision[2:4], order[2:4]), (("buy", 22.5), ("buy", 22.5)))
+        with patch("ro_cano.engine.decide", wraps=decide) as traced:
+            result = app.backtest(strategy, bars, settings=settings)
+        self.assertEqual((result["buys"], result["sells"]), (1, 1))
+        self.assertEqual(
+            (result["default_buy_percentage"], result["default_sell_percentage"]),
+            (22.5, 65),
+        )
+        self.assertTrue(
+            all(c.kwargs["sizing"] == settings.sizing for c in traced.call_args_list)
+        )
+
+    def test_single_strategy_demo_respects_declared_history(self):
+        if not Path("algo/maddog.py").is_file():
+            self.skipTest("requires the optional strategy")
+        db = MagicMock()
+        db.execute.return_value.fetchone.return_value = (None,)
+        with (
+            patch.object(app, "configured", {}),
+            patch.object(app, "source", "demo"),
+            patch.dict(os.environ, STRATEGY="maddog"),
+            patch.object(
+                app, "insert_candles", side_effect=lambda db, rows: len(list(rows))
+            ),
+        ):
+            self.assertEqual(app.selected("maddog")["maddog"].lookback, 1170)
+            self.assertEqual(app.ingest(db, T), 1170 + 360 + 1)
 
     def test_only_changed_profile_changes_revision(self):
         names = roster()

@@ -43,9 +43,10 @@ def snapshot(db, name, minutes, end=None):
     if not end or end > now or end % 60:
         raise ValueError("No closed history at the requested end")
     active = running(db, name)
-    bars = app.history(db, app.n + minutes, end)
+    warmup = app.profile(name).lookback
+    bars = app.history(db, warmup + minutes, end)
     if (
-        len(bars) != app.n + minutes
+        len(bars) != warmup + minutes
         or bars[-1].t != end
         or any(b.t - a.t != 60 for a, b in zip(bars, bars[1:]))
     ):
@@ -56,7 +57,7 @@ def snapshot(db, name, minutes, end=None):
         active=active,
         end=end,
         start=end - minutes * 60,
-        lookback=app.n,
+        lookback=warmup,
         bars=[astuple(b) for b in bars],
     )
 
@@ -65,15 +66,16 @@ def evaluate(raw, name):
     """This process receives only a snapshot, config and one strategy archive."""
     data = json.loads(raw)
     bars = [candle(t, values) for t, *values in data["bars"]]
+    settings = app.profile(data["active"]["strategy"])
     if (
         data["active"]["market"] != app.market
-        or data["lookback"] != app.n
-        or len(bars) != app.n + (data["end"] - data["start"]) // 60
+        or data["lookback"] != settings.lookback
+        or len(bars) != settings.lookback + (data["end"] - data["start"]) // 60
         or bars[-1].t != data["end"]
     ):
         raise ValueError("Snapshot and configuration disagree")
     revision = app.revision(name)
-    metrics = app.backtest(app.load(name), bars, settings=app.default)
+    metrics = app.backtest(app.load(name), bars, settings=settings)
     return dict(
         strategy=name,
         revision=revision,
@@ -99,6 +101,9 @@ def report(raw, baseline, candidate, framework, image, old, target):
         "minimum_value",
         "minimum_order_value",
         "max_buy_percentage",
+        "default_buy_percentage",
+        "default_sell_percentage",
+        "entry_group_sell_percentage",
         "max_buy_value",
         "max_daily_loss_pct",
         "max_drawdown_pct",

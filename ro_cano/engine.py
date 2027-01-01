@@ -1,15 +1,16 @@
 """One causal decision per closed minute. All money is simulated."""
 
+import ast
 import runpy
 from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, lru_cache
 from math import isfinite, sin
 from pathlib import Path
 from statistics import fmean, pstdev
 from types import SimpleNamespace
 
-from .paper import PaperPolicy
+from .paper import OrderSizing, PaperPolicy
 from .risk import RiskPolicy, RiskState, liquidation_value
 
 
@@ -29,6 +30,41 @@ def demo(t):
 
     a, b = value(t - 60), value(t)
     return Candle(t, a, max(a, b) + 5, min(a, b) - 5, b, 1.0)
+
+
+def minimum_lookback(name):
+    """Read the optional declaration without executing strategy code in the listener."""
+    if not name.isidentifier():
+        raise ValueError("Invalid strategy name")
+    path = Path(f"algo/{name}.py").resolve()
+    if not path.is_file():
+        return 180  # load() still requires a module before running the strategy.
+    stat = path.stat()
+    return _declared_minimum(path, stat.st_mtime_ns, stat.st_size)
+
+
+@lru_cache(maxsize=32)
+def _declared_minimum(path, modified, size):
+    # The file signature invalidates the cache when a strategy is edited.
+    tree = ast.parse(path.read_bytes(), filename=str(path))
+    minimum = None
+    for node in tree.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        if not any(isinstance(t, ast.Name) and t.id == "MIN_LOOKBACK" for t in targets):
+            continue
+        if (
+            minimum is not None
+            or not isinstance(node.value, ast.Constant)
+            or type(node.value.value) is not int
+            or not 180 <= node.value.value <= 43200
+        ):
+            raise ValueError(
+                f"{path.name}: declare MIN_LOOKBACK once as an integer from 180 to 43200"
+            )
+        minimum = node.value.value
+    return minimum or 180
 
 
 def load(name):
@@ -128,7 +164,8 @@ class Window(Sequence):
 
 
 class Bot:
-    def __init__(self, bars, wallet, fee, slippage_bps=0):
+    def __init__(self, bars, wallet, fee, slippage_bps=0, *, sizing=OrderSizing()):
+        self.sizing = sizing
         self.bars = bars
         self.p = p = Window(bars, 0, len(bars), close=True)
         self.price = p[-1]
@@ -347,18 +384,22 @@ class Bot:
         self._cycle_open = gate_open
         return self._cycle_number
 
-    def buy(self, percentage=50, reason=""):
+    def buy(self, percentage=None, reason=""):
+        if percentage is None:
+            percentage = self.sizing.default_buy_percentage
         return Decision("buy", percentage, reason)
 
-    def sell(self, percentage=100, reason=""):
+    def sell(self, percentage=None, reason=""):
+        if percentage is None:
+            percentage = self.sizing.default_sell_percentage
         return Decision("sell", percentage, reason)
 
     def hold(self, reason=""):
         return Decision("hold", 0, reason)
 
 
-def decide(fn, bars, wallet, fee, slippage_bps=0):
-    bot = Bot(bars, wallet, fee, slippage_bps)
+def decide(fn, bars, wallet, fee, slippage_bps=0, *, sizing=OrderSizing()):
+    bot = Bot(bars, wallet, fee, slippage_bps, sizing=sizing)
     result = fn(bot)
     if result is None:
         result = bot.hold()
@@ -382,6 +423,7 @@ def replay(
     minimum_order_value=0,
     minimum_value=0,
     risk_policy=None,
+    sizing=OrderSizing(),
 ):
     """Replay closed bars; decisions use data through the previous close."""
     if not isinstance(lookback, int) or lookback < 180:
@@ -406,7 +448,9 @@ def replay(
     paused = False
     for i in range(lookback, len(bars)):
         if not paused:
-            d, _ = decide(fn, Window(bars, i - lookback, i), w, fee, slippage_bps)
+            d, _ = decide(
+                fn, Window(bars, i - lookback, i), w, fee, slippage_bps, sizing=sizing
+            )
             pause_reason = risk.mark(
                 rs, liquidation_value(w, bars[i].open, policy), bars[i - 1].t
             )
@@ -461,6 +505,9 @@ def replay(
         max_drawdown_pct=risk.max_drawdown_pct,
         max_daily_loss_pct=risk.max_daily_loss_pct,
         max_buy_percentage=risk.max_buy_percentage,
+        default_buy_percentage=sizing.default_buy_percentage,
+        default_sell_percentage=sizing.default_sell_percentage,
+        entry_group_sell_percentage=sizing.entry_group_sell_percentage,
         max_buy_value=risk.max_buy_value,
         drawdown_pct=round(100 * drawdown, 2),
         buy_hold=round(baseline, 2),

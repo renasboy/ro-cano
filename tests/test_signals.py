@@ -4,8 +4,10 @@ import unittest
 from dataclasses import asdict
 from pathlib import Path
 
+from ro_cano import app
 from ro_cano.engine import Bot, Candle, Wallet, decide, demo, load, replay
-from ro_cano.paper import PaperPolicy
+from ro_cano.paper import OrderSizing, PaperPolicy
+from ro_cano.profiles import profiles
 
 
 class Signals(unittest.TestCase):
@@ -121,6 +123,44 @@ class Signals(unittest.TestCase):
                 "B1470",
             ],
         )
+
+    def test_configured_sizes_for_both_ports(self):
+        names = ("ro_cano_che_ritorna", "maddog")
+        if not all(Path(f"algo/{name}.py").is_file() for name in names):
+            self.skipTest("requires both ports")
+        _, selected = profiles(
+            app.cfg,
+            {
+                "runners": {
+                    name: {
+                        "default_buy_percentage": 15,
+                        "default_sell_percentage": 35,
+                        "entry_group_sell_percentage": 20,
+                    }
+                    for name in names
+                }
+            },
+        )
+        bars = [demo(i * 60) for i in range(1216)]
+        for name, settings in selected.items():
+            with self.subTest(name=name):
+                self.assertEqual(settings.lookback, 1170)
+                fn = load(name)
+                wallet = Wallet()
+                policy = PaperPolicy(0.004, 5, 5)
+                for i, side, size in ((1181, "buy", 90), (1215, "sell", 35)):
+                    decision, _ = decide(
+                        fn, bars[i - 1170 : i], wallet, 0.004, 5, sizing=settings.sizing
+                    )
+                    self.assertEqual((decision.side, decision.pct), (side, size))
+                    policy.execute(
+                        wallet, decision, bars[i].open, opened_at=bars[i - 1].t
+                    )
+                self.assertGreater(wallet.units, 0)  # partial exit
+                inputs = fn.__globals__["RuleInputs"](None, settings.sizing)
+                exception = inputs.entry_group_sell("B-test", "review")
+                self.assertEqual((exception.side, exception.percent), ("sell", 20))
+                self.assertEqual(OrderSizing().entry_group_sell_percentage, 50)
 
     def check_strategy(self, name, rule_ids):
         if not Path(f"algo/{name}.py").is_file():

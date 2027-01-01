@@ -20,9 +20,17 @@ A successful smoke test does not predict profitability or cover every branch.
 ## Helper API 1
 
 One observation per completed UTC minute. A missing minute blocks the runner.
-The sample buying percentage applies to available cash including fees. Selling
-uses units held. Defaults are 50% and 100%. Valid percentages are greater
-than zero through 100. None means hold. Keep functions deterministic.
+A buy uses available cash including fees; a sell uses held units. When
+omitted, the percentages come from `default_buy_percentage` and
+`default_sell_percentage` (50 and 100 unless configured). A percentage
+in the rule wins. Use a number above zero through 100. Returning None
+means hold. Keep functions deterministic.
+
+Set a literal `MIN_LOOKBACK = 1170` above `decide` when you need more history.
+For example, SMA450 at an offset of 720 minutes needs 450 + 720 closes.
+No duplicate runner setting is needed. See [runner settings](runners.md).
+In **Latest decisions** find the strategy, the requested percentage and
+the reason. A request is not a fill.
 
 | Expression | Meaning |
 |---|---|

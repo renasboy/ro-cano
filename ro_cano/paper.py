@@ -15,6 +15,20 @@ class Fill:
 
 
 @dataclass(frozen=True)
+class OrderSizing:
+    """Defaults for omitted order sizes, not risk limits or overrides."""
+
+    default_buy_percentage: float = 50
+    default_sell_percentage: float = 100
+    entry_group_sell_percentage: float = 50
+
+    def __post_init__(self):
+        for name, value in vars(self).items():
+            if type(value) not in (int, float) or not 0 < value <= 100:
+                raise ValueError(f"{name} must be greater than 0 and at most 100")
+
+
+@dataclass(frozen=True)
 class PaperPolicy:
     fee: float
     slippage_bps: float = 0

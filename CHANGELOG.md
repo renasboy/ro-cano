@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 strategy settings and decision traces
+
+- Use per-runner sizing defaults for omitted percentages and automatically
+  honor the declared minimum history. Both ports retain their explicit buy
+  sizes. See [runner settings](docs/runners.md#history-and-order-sizes).
+- Show strategy and requested percentage in Grafana's Latest decisions.
+  No schema change. Back up, pull both repositories and run `./bin/setup`
+  when ready to start fresh paper sessions.
+
 ## 1.1.0 Maddog paper strategy
 
 - Pin the independent Maddog rewrite and test its rule sequence. See

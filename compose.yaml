@@ -48,6 +48,9 @@ services:
   listener:
     <<: *app
     command: [listener]
+    environment:
+      <<: *pg
+      STRATEGY: ${STRATEGY:-my_first_algo}
   runner:
     <<: *app
     command: [runner, "${STRATEGY:-my_first_algo}"]

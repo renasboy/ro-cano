@@ -32,9 +32,18 @@ decisioni e commissioni incluse nei saldi. Confronta periodi diversi.
 
 Ogni candela dura un minuto. Ro Cano decide alla chiusura e simula lo scambio
 all'apertura della candela successiva, quando questa si chiude. Se manca un
-minuto la strategia aspetta. buy() spende il 50% del denaro disponibile,
-sell() vende il 100% delle unità possedute. Usa percentage tra 0 escluso e
-100 incluso. hold() o None significa attendere.
+minuto la strategia aspetta. Senza una percentuale esplicita, `bot.buy()`
+usa `default_buy_percentage` del denaro disponibile (50% di default) e
+`bot.sell()` usa `default_sell_percentage` delle unità possedute (100%).
+Configura questi valori in `etc/runners.toml`. La percentuale scritta nella
+regola ha la precedenza: deve essere maggiore di 0 e al massimo 100.
+`hold()` o `None` significa attendere.
+
+Per richiedere più storico, scrivi `MIN_LOOKBACK = 1170` prima di `decide`.
+Una SMA a 450 minuti calcolata 720 minuti fa richiede 1.170 chiusure.
+Non serve ripetere il valore in `runners.toml`. In **Latest decisions** trovi
+strategia, sessione, percentuale richiesta e motivo. Una richiesta non è
+un ordine eseguito.
 
 | Formula | Significato |
 |---|---|

@@ -15,7 +15,16 @@ from urllib.request import urlopen
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .engine import Candle, Decision, Wallet, decide, demo, load, replay
+from .engine import (
+    Candle,
+    Decision,
+    Wallet,
+    decide,
+    demo,
+    load,
+    minimum_lookback,
+    replay,
+)
 from .market import (
     LIMITS,
     csv_candles,
@@ -23,7 +32,7 @@ from .market import (
     fetch_closed,
     kraken_archive_candles,
 )
-from .profiles import Profile, profiles
+from .profiles import Profile, profiles, with_minimum
 from .risk import RiskState, liquidation_value
 
 
@@ -56,11 +65,13 @@ if (
 
 
 def selected(name):
-    return configured or {name: default}
+    return configured or {name: profile(name)}
 
 
 def profile(name):
-    return configured.get(name, default)
+    if name in configured:
+        return configured[name]
+    return with_minimum(name, default, cfg["retention_days"])
 
 
 def revision(name):
@@ -139,7 +150,8 @@ def ingest(db, now):
         "select max(t) from candles where market=%s", (market,)
     ).fetchone()[0]
     if source == "demo":
-        warmup = max((p.lookback for p in configured.values()), default=n)
+        roster = selected(os.environ.get("STRATEGY", "my_first_algo"))
+        warmup = max(p.lookback for p in roster.values())
         rows = (
             demo(t)
             for t in range(
@@ -279,6 +291,7 @@ def run(db, sid, fn, now):
             wallet,
             settings.policy.fee,
             settings.policy.slippage_bps,
+            sizing=settings.sizing,
         )
         if before != (wallet.cycle_number, wallet.cycle_open):
             db.execute(
@@ -516,6 +529,7 @@ def backtest(
         minimum_order_value=policy.minimum_order_value,
         minimum_value=risk.minimum_value,
         risk_policy=risk,
+        sizing=settings.sizing,
     )
     options.update(overrides)
     return replay(fn, bars, initial, commission, lookback, **options)
@@ -722,6 +736,12 @@ def main():
             )
             if not 180 <= lookback <= 43200:
                 raise SystemExit("Lookback must be 180–43200 minutes")
+            for item in names:
+                minimum = minimum_lookback(item)
+                if lookback < minimum:
+                    raise SystemExit(
+                        f"{item} requires at least {minimum} closed minutes"
+                    )
             bars = history(db, lookback + length, end)
             if len(bars) != lookback + length or bars[-1].t != end:
                 raise SystemExit("Requested history unavailable")

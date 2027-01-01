@@ -3,6 +3,8 @@
 [runners.my_first_algo]
 capital = 1000.0
 lookback = 180
+default_buy_percentage = 50
+default_sell_percentage = 100
 max_buy_percentage = 50
 
 [runners.boring_but_safe]

@@ -254,6 +254,14 @@ class Dashboard(unittest.TestCase):
             self.assertEqual(props["custom.showPoints"], "always")
             self.assertGreaterEqual(props["custom.pointSize"], 10)
 
+    @unittest.skipUnless(DASHBOARD.exists(), "requires provisioned dashboard")
+    def test_decisions_include_strategy_and_requested_size(self):
+        panel = next(p for p in dashboard()["panels"] if p["id"] == 6)
+        sql = panel["targets"][0]["rawSql"]
+        self.assertIn("s.strategy, d.session_id, d.side", sql)
+        self.assertIn("nullif(d.pct, 0) as requested_pct", sql)
+        self.assertIn("join sessions s on s.id=d.session_id", sql)
+
     @unittest.skipUnless(
         os.getenv("TEST_DSN") and DASHBOARD.exists(),
         "requires PostgreSQL and dashboard",
@@ -327,10 +335,22 @@ class Dashboard(unittest.TestCase):
                 decisions = next(p for p in config["panels"] if p["id"] == 6)
                 recent = query(decisions["targets"][0], sid)
                 self.assertEqual(
-                    [row[3] for row in recent], ["pending", "filled", "filled"]
+                    [row[1:5] for row in recent],
+                    [
+                        ("example", sid, "buy", 50),
+                        ("example", sid, "sell", 100),
+                        ("example", sid, "buy", 50),
+                    ],
                 )
-                self.assertIsNone(recent[0][4])
-                self.assertEqual(recent[-1][4], rows[0][0])
+                self.assertEqual(
+                    query(decisions["targets"][0], sid + 1)[0][1:5],
+                    ("peer", sid + 1, "hold", None),
+                )
+                self.assertEqual(
+                    [row[5] for row in recent], ["pending", "filled", "filled"]
+                )
+                self.assertIsNone(recent[0][6])
+                self.assertEqual(recent[-1][6], rows[0][0])
                 self.assertEqual(
                     [r[1] for r in rows],
                     [

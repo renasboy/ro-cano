@@ -43,6 +43,34 @@ period are shared. Demo history is seeded for the longest configured lookback.
 The weekly example requires 10,080 closed minutes. A missing bar can delay
 one strategy without delaying a peer that needs less history.
 
+### History and order sizes
+
+Declare `MIN_LOOKBACK = 1170` once at the top of a strategy that needs that
+many consecutive one-minute candles. Use a literal integer from 180 to
+43,200. The runner reads the declaration without executing the strategy.
+With no per-runner `lookback`, it uses the larger of the global lookback and
+the declared minimum. An explicit lower value fails validation. The same
+minimum applies to standalone checks and backtests.
+
+The following settings can be set globally in `etc/ro-cano.toml` or per
+runner in `etc/runners.toml`. Each accepts a percentage greater than zero
+and at most 100. The paper session saves the effective settings for use by
+the worker. Backtests report them alongside the results.
+
+| Setting | Default | Applies to |
+|---|---:|---|
+| `default_buy_percentage` | 50 | `bot.buy()` without an explicit percentage, as a share of available cash including fees |
+| `default_sell_percentage` | 100 | `bot.sell()` without an explicit percentage, as a share of held units |
+| `entry_group_sell_percentage` | 50 | Only the five exceptional sells in the entry groups of each port |
+
+An explicit `bot.buy(90)` still requests 90 percent. `max_buy_percentage`
+is a separate risk limit: it rejects a larger request rather than reducing
+it. Both ports specify every buy. A partial exit leaves units in the wallet.
+The ports branch on the last fill, so a subsequent buy may occur while
+units remain. If the strategy requires a complete exit, use
+`default_sell_percentage = 100`. A sell signal advances the cycle even
+if the executor rejects it.
+
 ## Ro Cano che ritorna
 
 This strategy requires the matching framework and algorithm checkout. Back up
@@ -62,7 +90,8 @@ does not exist, include the first block to keep the default example active.
 lookback = 180
 
 [runners.ro_cano_che_ritorna]
-lookback = 1170
+default_sell_percentage = 100
+entry_group_sell_percentage = 50
 ```
 
 ```sh
@@ -72,11 +101,12 @@ lookback = 1170
 ./bin/ro-cano orders ro_cano_che_ritorna
 ```
 
-SMA450 at a 720-minute offset needs 1,170 consecutive closes. If Kraken has
+The two sizing fields are optional. Both ports declare their own 1,170-minute
+minimum (SMA450 at a 720-minute offset). If Kraken has
 only bootstrapped 720 minutes, wait for the remaining 450. Gaps interrupt
 warmup. A 300-minute backtest needs 1,470 consecutive closes. Check the
-**Latest decisions** panel for the rule ID and the indicators it read; a
-filled order is shown separately. See the [strategy guide](https://github.com/renasboy/ro-cano-algos/blob/main/ro_cano_che_ritorna.md).
+**Latest decisions** panel for the strategy, session, requested percentage,
+rule ID and indicators. A filled order is shown separately. See the [strategy guide](https://github.com/renasboy/ro-cano-algos/blob/main/ro_cano_che_ritorna.md).
 
 ## Maddog
 
@@ -92,7 +122,8 @@ append this block to the existing `etc/runners.toml`:
 
 ```toml
 [runners.maddog]
-lookback = 1170
+default_sell_percentage = 100
+entry_group_sell_percentage = 50
 ```
 
 Run `./bin/setup`, then `./bin/ro-cano status` and

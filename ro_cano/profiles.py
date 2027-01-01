@@ -1,13 +1,15 @@
 """Independent, immutable paper settings on a shared one-minute market feed."""
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from math import isfinite
 
-from .paper import PaperPolicy
+from .engine import minimum_lookback
+from .paper import OrderSizing, PaperPolicy
 from .risk import RiskPolicy
 
-FIELDS = {
+SIZING_FIELDS = frozenset(OrderSizing.__dataclass_fields__)
+FIELDS = SIZING_FIELDS | {
     "capital",
     "lookback",
     "fee",
@@ -27,6 +29,7 @@ class Profile:
     lookback: int
     policy: PaperPolicy
     risk: RiskPolicy
+    sizing: OrderSizing = OrderSizing()
 
     @classmethod
     def from_settings(cls, settings, retention):
@@ -58,6 +61,7 @@ class Profile:
                 settings.get("max_buy_percentage", 100),
                 settings.get("max_buy_value"),
             ),
+            OrderSizing(**{k: settings[k] for k in SIZING_FIELDS if k in settings}),
         )
 
     def stored(self):
@@ -70,7 +74,23 @@ class Profile:
             saved["lookback"],
             PaperPolicy(**saved["policy"]),
             RiskPolicy(**saved["risk"]),
+            OrderSizing(**saved.get("sizing", {})),
         )
+
+
+def with_minimum(name, profile, retention, *, explicit=False):
+    minimum = minimum_lookback(name)
+    if profile.lookback >= minimum:
+        return profile
+    if explicit:
+        raise ValueError(
+            f"{name} requires at least {minimum} closed minutes; increase or omit lookback"
+        )
+    if retention < max(8, minimum / 1440 + 1):
+        raise ValueError(
+            f"Insufficient retention for {name} lookback of {minimum} minutes"
+        )
+    return replace(profile, lookback=minimum)
 
 
 def profiles(cfg, document):
@@ -92,7 +112,8 @@ def profiles(cfg, document):
             raise ValueError("Expected a Python strategy name and a settings table")
         if overrides.keys() - FIELDS:
             raise ValueError(f"Unknown or shared settings in runners.{name}")
-        result[name] = Profile.from_settings(
-            defaults | overrides, cfg["retention_days"]
+        profile = Profile.from_settings(defaults | overrides, cfg["retention_days"])
+        result[name] = with_minimum(
+            name, profile, cfg["retention_days"], explicit="lookback" in overrides
         )
     return base, result
