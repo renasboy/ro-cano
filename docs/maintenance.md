@@ -41,6 +41,34 @@ role provisioning, all row values or a complete disaster recovery. Do not
 start a trader against a restored snapshot. A historical ledger can be missing
 later orders and is not authoritative for an exchange.
 
+## Start fresh without losing prices
+
+This is **optional**, never part of setup or automatic maintenance. After
+a successful `./bin/setup`, back up first if you need the paper history.
+Do not run a deployment, backtest or another maintenance task at the same time.
+
+```sh
+./bin/maintenance reset-paper --confirm
+./bin/ro-cano status
+./bin/ro-cano feed
+```
+
+This permanently clears **all markets'** paper sessions, including wallets,
+pauses, orders, decisions and backtest reports. It does not sell positions.
+The listener keeps collecting prices. Candles, account observations, manual
+execution and rehearsal ledgers, schema versions, Grafana and settings are
+untouched. Session IDs keep increasing to prevent reuse of old links.
+
+The command validates the strategies, stops only the runner and executor and
+clears the four paper tables in one transaction without cascading. New wallets
+start at their configured capital. If the reset fails after stopping services,
+inspect the error before restarting. If it reports a committed reset but the
+restart fails, fix the configuration and run
+`docker compose up -d --no-deps runner executor` instead of resetting again.
+
+Do **not** use `cleanup` for this: it prunes candles under the retention rule.
+Do not remove the database volume.
+
 ## Health alerts
 
 ```sh

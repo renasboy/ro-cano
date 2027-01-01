@@ -39,14 +39,14 @@ def minimum_lookback(name):
     path = Path(f"algo/{name}.py").resolve()
     if not path.is_file():
         return 180  # load() still requires a module before running the strategy.
-    stat = path.stat()
-    return _declared_minimum(path, stat.st_mtime_ns, stat.st_size)
+    # Same-length edits can share a timestamp on a container mount. Parse
+    # precisely the bytes used as the cache key, not a second file read.
+    return _declared_minimum(path, path.read_bytes())
 
 
-@lru_cache(maxsize=32)
-def _declared_minimum(path, modified, size):
-    # The file signature invalidates the cache when a strategy is edited.
-    tree = ast.parse(path.read_bytes(), filename=str(path))
+@lru_cache(maxsize=10)  # At most ten configured runners.
+def _declared_minimum(path, source):
+    tree = ast.parse(source, filename=str(path))
     minimum = None
     for node in tree.body:
         if not isinstance(node, (ast.Assign, ast.AnnAssign)):

@@ -121,7 +121,18 @@ class Profiles(unittest.TestCase):
                 configured(lookback=900)
             module.write_text("MIN_LOOKBACK = 1200\n")
             self.assertEqual(configured().lookback, 1200)
-            for value in ("True", "100", "50000", "1000 + 170"):
+            # Exercise the collision deterministically, even on high-resolution filesystems.
+            original = module.stat()
+            for value in ("True", "1300"):
+                module.write_text(f"MIN_LOOKBACK = {value}\n")
+                os.utime(module, ns=(original.st_atime_ns, original.st_mtime_ns))
+                self.assertEqual(module.stat().st_size, original.st_size)
+                if value == "True":
+                    with self.assertRaisesRegex(ValueError, "MIN_LOOKBACK"):
+                        configured()
+                else:
+                    self.assertEqual(configured().lookback, 1300)
+            for value in ("100", "50000", "1000 + 170"):
                 module.write_text(f"MIN_LOOKBACK = {value}\n")
                 with self.assertRaisesRegex(ValueError, "MIN_LOOKBACK"):
                     configured()

@@ -104,6 +104,59 @@ class Diagnostics(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("TEST_DSN"), "requires disposable PostgreSQL")
 class DiagnosticsDB(unittest.TestCase):
+    @unittest.skipUnless(
+        Path("deploy/reset-paper.sql").exists(), "requires host checkout"
+    )
+    def test_paper_reset_preserves_candles_and_other_ledgers(self):
+        # Never touch public tables in a test. Use a disposable temporary schema.
+        sql = Path("deploy/reset-paper.sql").read_text().replace("public.", "pg_temp.")
+        with psycopg.connect(os.environ["TEST_DSN"], autocommit=True) as db:
+            db.execute("create temp table probe(x int)")
+            db.execute("set search_path to pg_temp")
+            for name in ("schema.sql", "migrations/004.sql"):
+                db.execute(Path("deploy", name).read_text())
+            db.execute("insert into candles values('demo',600,1,1,1,1,1)")
+            db.execute(
+                "insert into sessions(market,strategy,revision,wallet) values('demo','one','a','{}')"
+            )
+            db.execute(
+                "insert into decisions(session_id,t,side,pct) values(1,600,'buy',50)"
+            )
+            db.execute(
+                "insert into paper_orders(session_id,decision_t,side,percentage,state) values(1,600,'buy',50,'pending')"
+            )
+            db.execute("insert into reports(market,strategy) values('demo','one')")
+            db.execute("create temp table execution_orders(id int)")
+            db.execute("insert into execution_orders values(1)")
+            with db.transaction():
+                db.execute(sql)
+            for name in ("sessions", "decisions", "paper_orders", "reports"):
+                self.assertEqual(
+                    db.execute(f"select count(*) from pg_temp.{name}").fetchone()[0], 0
+                )
+            self.assertEqual(
+                db.execute("select market,t,c from candles").fetchone(),
+                ("demo", 600, 1),
+            )
+            self.assertEqual(
+                db.execute("select id from execution_orders").fetchone(), (1,)
+            )
+            self.assertEqual(
+                db.execute("select version from schema_versions").fetchone(), (4,)
+            )
+            row = db.execute(
+                "insert into sessions(market,strategy,revision,wallet) values('demo','one','a','{}') returning id"
+            ).fetchone()
+            self.assertEqual(row, (2,))
+            db.execute(
+                "create temp table unrelated(sid bigint references sessions(id))"
+            )
+            with self.assertRaises(psycopg.Error), db.transaction():
+                db.execute(sql)
+            self.assertEqual(
+                db.execute("select count(*) from sessions").fetchone()[0], 1
+            )
+
     def test_worker_and_order_ages(self):
         with psycopg.connect(os.environ["TEST_DSN"], autocommit=True) as db:
             db.execute("create temp table probe(x int)")
@@ -144,6 +197,7 @@ class Maintenance(unittest.TestCase):
             "bin/restore-check",
             "deploy/restore-check.sh",
             "deploy/backup-counts.sql",
+            "deploy/reset-paper.sql",
         ):
             shutil.copy2(file, self.root / file)
         self.env = dict(
@@ -152,6 +206,11 @@ class Maintenance(unittest.TestCase):
             TMPDIR=str(self.root),
             RO_CANO_HEALTH_TELEGRAM="false",
         )
+        check = self.root / "bin/ro-cano"
+        check.write_text(
+            '#!/bin/sh\necho "$*" > checked\n[ "${CHECK_FAIL:-0}" != 1 ]\n'
+        )
+        check.chmod(0o755)
         docker = self.root / "docker"
         docker.write_text("""#!/bin/sh
 set -eu
@@ -160,7 +219,11 @@ if [ "$2" = "${BLOCK:-}" ]; then
     touch blocked
     sleep 30
 fi
+echo "$*" >> calls
 case "$*" in
+ 'compose stop runner executor') ;;
+ 'compose up -d --wait --wait-timeout 120 --no-build --no-deps runner executor') ;;
+ 'compose exec -T db psql '*--single-transaction*) cat > reset.sql; [ "${RESET_FAIL:-0}" != 1 ] ;;
  'compose ps --services --status running') printf '%s\\n' db runner listener ${EXECUTOR-executor} ;;
  'compose exec -T runner python -m ro_cano.ops health') echo "${PROBE:-OK}" ;;
  'compose exec -T executor python -m ro_cano.ops notify') cat >> notifications; [ "${FAIL:-0}" != 1 ] ;;
@@ -188,6 +251,37 @@ esac
         )
         self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
         return result.stdout + result.stderr
+
+    def test_reset_requires_confirmation_and_preflight(self):
+        self.invoke("reset-paper", ok=False)
+        self.invoke("reset-paper", "--confirm", "extra", ok=False)
+        self.assertFalse((self.root / "checked").exists())
+        self.env["CHECK_FAIL"] = "1"
+        self.invoke("reset-paper", "--confirm", ok=False)
+        self.assertFalse((self.root / "calls").exists())
+
+    def test_paper_reset_stops_only_paper_services_and_preserves_prices(self):
+        self.invoke("reset-paper", "--confirm")
+        self.assertIn("check ", (self.root / "checked").read_text())
+        calls = (self.root / "calls").read_text().splitlines()
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0], "compose stop runner executor")
+        self.assertIn("--single-transaction", calls[1])
+        self.assertTrue(calls[2].endswith("runner executor"))
+        sql = (self.root / "reset.sql").read_text()
+        statement = " ".join(
+            line.strip() for line in sql.splitlines() if not line.startswith("--")
+        )
+        self.assertEqual(
+            statement.split("TRUNCATE TABLE ")[1],
+            "public.paper_orders, public.decisions, public.sessions, public.reports CONTINUE IDENTITY RESTRICT;",
+        )
+
+    def test_paper_reset_database_failure_does_not_restart(self):
+        self.env["RESET_FAIL"] = "1"
+        message = self.invoke("reset-paper", "--confirm", ok=False)
+        self.assertIn("remain stopped", message)
+        self.assertNotIn("compose up", (self.root / "calls").read_text())
 
     def test_backup_integrity_and_isolation(self):
         self.invoke("backup", "backup")

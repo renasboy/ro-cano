@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 lookback cache and paper reset
+
+- Validate strategy history requirements by file content, even when two
+  edits share a size and timestamp. No data reset is required.
+- Add an optional [paper-only reset](docs/maintenance.md#start-fresh-without-losing-prices)
+  that preserves prices and non-paper ledgers. Setup never runs it.
+
 ## 1.1.0 strategy settings and decision traces
 
 - Use per-runner sizing defaults for omitted percentages and automatically

@@ -3,6 +3,27 @@ set -eu
 cd "$(dirname "$0")/.."
 case "${1:-}" in
   cleanup) exec ./bin/ro-cano cleanup ;;
+  reset-paper)
+    if [ "$#" -ne 2 ] || [ "$2" != "--confirm" ]; then
+      echo 'Deletes ALL paper sessions, wallets, decisions, orders and backtest reports across all markets.' >&2
+      echo 'Keeps candles and non-paper ledgers. To proceed: bin/maintenance reset-paper --confirm' >&2
+      exit 2
+    fi
+    exec 9>.update.lock
+    flock -n 9 || { echo 'An update or paper reset is in progress.' >&2; exit 1; }
+    echo 'Checking paper configuration before reset...'
+    ./bin/ro-cano check "${STRATEGY:-my_first_algo}" --all
+    echo 'Stopping the paper runner and executor. The listener stays running.'
+    docker compose stop runner executor
+    if ! docker compose exec -T db psql -X -v ON_ERROR_STOP=1 --single-transaction \
+        -U postgres -d ro_cano < deploy/reset-paper.sql; then
+      echo 'Paper reset failed. Runner and executor remain stopped. Check database status before restarting.' >&2
+      exit 1
+    fi
+    echo 'Paper reset committed. Starting new paper sessions...'
+    docker compose up -d --wait --wait-timeout 120 --no-build --no-deps runner executor
+    echo 'Paper reset complete. Check ./bin/ro-cano status.'
+    ;;
   update) exec ./bin/update --auto ;;
   benchmark)
     shift
@@ -13,5 +34,5 @@ case "${1:-}" in
     [ "$#" -eq 1 ] || exit 2
     exec docker compose exec -T runner python -m ro_cano.ops storage </dev/null ;;
   backup|restore-check|health) task=$1; shift; exec "./bin/$task" "$@" ;;
-  *) echo 'Usage: bin/maintenance cleanup | update | backup NEW_DIRECTORY | restore-check DIRECTORY | health | benchmark [--minutes N] [--repeat N] | storage' >&2; exit 2 ;;
+  *) echo 'Usage: bin/maintenance cleanup | reset-paper --confirm | update | backup NEW_DIRECTORY | restore-check DIRECTORY | health | benchmark [--minutes N] [--repeat N] | storage' >&2; exit 2 ;;
 esac
