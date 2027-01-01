@@ -97,10 +97,11 @@ class Signals(unittest.TestCase):
 
     def test_market_records_only_the_winning_condition(self):
         source = """
-MIN_LOOKBACK = 1170
-
 def decide(bot):
     m = bot.market
+    m.sma8 = bot.sma(8)
+    m.sma3 = bot.sma(3)
+    m.sma9 = bot.sma(9)
     bot.trading_cycle(True)
     if m.sma8 < 0:
         return bot.hold()
@@ -115,7 +116,7 @@ def decide(bot):
             (path / "example.py").write_text(source)
             with patch("ro_cano.engine.Path", lambda name: Path(tmp, name)):
                 fn = load("example")
-        order, bot = decide(fn, self.bars, Wallet(), 0.004)
+        order, bot = decide(fn, self.bars[:180], Wallet(), 0.004)
         self.assertEqual((order.side, order.pct), ("buy", 80))
         self.assertEqual(
             order.reason.split(" | ")[-1].split(", ")[-1],
@@ -123,6 +124,40 @@ def decide(bot):
         )
         self.assertNotIn("sma8=", order.reason)
         self.assertNotIn("sma9=", order.reason)
+
+    def test_strategy_owns_indicator_names_and_history(self):
+        source = """
+MIN_LOOKBACK = 350
+
+def decide(bot):
+    m = bot.market
+    m.custom_average = bot.sma(300, minutes_ago=50)
+    m.difference = bot.percent_change(bot.price, m.custom_average)
+    bot.trading_cycle(True)
+    if m.custom_average > 0 and m.difference < 100:
+        return bot.buy(80, reason="B9002 | local average")
+    return bot.hold()
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "algo")
+            path.mkdir()
+            (path / "API_VERSION").write_text("1")
+            (path / "example.py").write_text(source)
+            with patch("ro_cano.engine.Path", lambda name: Path(tmp, name)):
+                fn = load("example")
+        bars = self.bars[:350]
+        order, bot = decide(fn, bars, Wallet(), 0.004)
+        self.assertEqual(order.side, "buy")
+        mean = sum(c.close for c in bars[:300]) / 300
+        self.assertAlmostEqual(bot.market.custom_average, mean)
+        self.assertAlmostEqual(bot.market.difference, (bars[-1].close / mean - 1) * 100)
+        self.assertIn("custom_average=", order.reason)
+        self.assertIn("difference=", order.reason)
+        self.assertNotIn("spread_200_300=", order.reason)
+        self.assertEqual(bot.percent_change(100, 0), 0)
+        self.assertFalse(hasattr(Bot(bars, Wallet(), 0.004).market, "custom_average"))
+        with self.assertRaisesRegex(ValueError, "Insufficient history"):
+            decide(fn, bars[:-1], Wallet(), 0.004)
 
     def test_ro_cano_che_ritorna_when_installed(self):
         self.check_strategy(
@@ -209,6 +244,9 @@ def decide(bot):
             ["decide"],
         )
         fn = load(name)
+        _, bot = decide(fn, self.bars, Wallet(), 0.004)
+        self.assertEqual(bot.market.sma300_50m, bot.sma(300, minutes_ago=50))
+        self.assertEqual(bot.market.sma50, bot.sma(50))
         with self.assertRaisesRegex(ValueError, "1170"):
             decide(fn, self.bars[:1169], Wallet(), 0.004)
         report = replay(

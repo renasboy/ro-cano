@@ -364,6 +364,11 @@ class Bot:
             raise ValueError("Insufficient history / Dati insufficienti")
         return self.p[end - n : end]
 
+    @staticmethod
+    def percent_change(value, reference):
+        """Signed percentage difference. An absent fill has a zero reference."""
+        return (value / reference - 1) * 100 if reference else 0
+
     def sma(self, n, *, minutes_ago=0):
         """Mean of n closes ending minutes_ago closed minutes before now."""
         return fmean(self._closed_window(n, minutes_ago))
@@ -405,7 +410,7 @@ class Bot:
     def week(self):
         return self.stats(10080)
 
-    def trading_cycle(self, gate_open):
+    def trading_cycle(self, gate_open, **gate_percentages):
         """Start at one on reopening; keep the phase while closed.
 
         A sell signal advances the phase, even if execution is rejected.
@@ -414,6 +419,7 @@ class Bot:
         if self._cycle_requested or type(gate_open) is not bool:
             raise ValueError("Call trading_cycle once with a boolean")
         self._cycle_requested = True
+        self._gate_percentages = gate_percentages
         if gate_open and not self._cycle_open:
             self._cycle_number = 1
         self._cycle_open = gate_open
@@ -421,10 +427,8 @@ class Bot:
 
     @cached_property
     def market(self):
-        """One shared snapshot per candle, built only for strategies needing it."""
-        if len(self.bars) < 1170:
-            raise ValueError("bot.market requires 1170 closed candles")
-        return Market(self)
+        """Named values defined by this strategy for the current minute."""
+        return Market()
 
     def _begin_rule(self):
         if "market" in self.__dict__:
@@ -441,7 +445,16 @@ class Bot:
         rule, sep, note = reason.partition(" | ")
         if not sep:
             return reason
-        result = self.market.explain(rule, note, self._cycle_number)
+        context = [
+            f"age={self.seconds_since_last_fill}s",
+            f"close={self.price:.8g}",
+            f"fill={self.last_trade_price:.8g}",
+        ]
+        context.extend(
+            f"{key}={value:.6f}%" for key, value in self._gate_percentages.items()
+        )
+        context.append(self.market.evidence())
+        result = f"{rule} | cycle {self._cycle_number} | {note} | " + ", ".join(context)
         if side == "hold":
             return result + " | entry blocked: conflicting side"
         if side == "sell" and self.last_action != "buy":

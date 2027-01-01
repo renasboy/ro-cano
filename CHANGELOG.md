@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 strategy-owned indicators
+
+- Maddog and Ro Cano che ritorna now define their own averages, offsets,
+  spreads and thresholds inside `decide(bot)`. The engine provides generic
+  calculations and records the named values read by the matching rule.
+  Pull both repositories together. This revision starts fresh paper sessions
+  on restart. Back up first.
+
 ## 1.1.0 single-function strategies
 
 - Maddog and Ro Cano che ritorna now keep their rules in one `decide(bot)`

@@ -33,9 +33,19 @@ decisioni e commissioni incluse nei saldi. Confronta periodi diversi.
 Cerca nel file l'ID della regola che vedi in Grafana. Per cambiare una soglia
 modifica il numero nell'`if` dentro `decide(bot)`. Mantieni l'ID, la rientranza
 e l'ordine: in ogni gruppo vale la prima regola che scatta.
-`m = bot.market` fornisce gli indicatori già calcolati su almeno 1.170 candele
-chiuse. `m.sma8` è la media degli ultimi otto minuti, `m.sma8_2m` è la stessa
-media due minuti fa. Il motore registra i valori letti dalla condizione.
+Ogni strategia definisce gli indicatori nella sezione `INDICATORI` dentro
+`decide(bot)`. Per aggiungere una media, copia una riga vicina e cambia nome,
+periodo e minuti. Ad esempio:
+
+```python
+m.sma300_55m = bot.sma(300, minutes_ago=55)
+m.change_55m_pct = bot.percent_change(m.sma300, m.sma300_55m)
+```
+
+La media richiede 355 candele chiuse (300 + 55), meno delle 1.170 attuali.
+Aumenta `MIN_LOOKBACK` solo se serve più storico. Usa il nuovo nome nella
+condizione. Prima di eliminare una definizione, controlla se è usata in
+altre formule o regole. Il motore registra i valori letti dalla condizione.
 Per una nuova regola usa un ID univoco nella motivazione, ad esempio
 `reason="B9001 | descrizione"`.
 

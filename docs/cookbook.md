@@ -22,11 +22,20 @@ A successful smoke test does not predict profitability or cover every branch.
 Search the strategy file for the rule ID shown in Grafana. For example, to
 change a threshold, edit the number in that rule's `if` in `decide(bot)`.
 Keep the ID, indentation and order. The first matching rule in a group wins.
-The engine supplies the shared indicators via `m = bot.market`. For example,
-`m.sma8` is the latest eight-minute average, `m.sma8_2m` is the same average
-two minutes ago. This snapshot requires 1,170 closed candles. The engine
-records the values used in the matching condition for the two strategies
-using `bot.trading_cycle` and a reason of the form `B9001 | description`.
+Each file defines its own indicators under `INDICATORI` in `decide(bot)`.
+`m = bot.market` starts with no predefined averages. To add one, copy a
+nearby definition and change the name, period and offset:
+
+```python
+m.sma300_55m = bot.sma(300, minutes_ago=55)
+m.change_55m_pct = bot.percent_change(m.sma300, m.sma300_55m)
+```
+
+The average needs 355 closes, within the current 1,170. Raise the strategy's
+`MIN_LOOKBACK` if you need more. Use the new name in a rule below. With
+`bot.trading_cycle` and a reason like `B9001 | description`, the engine records
+the values used by the matching condition. Check all uses before deleting a
+definition. Changes in one file do not change the other strategy's indicators.
 
 ## Helper API 1
 
