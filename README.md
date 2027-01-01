@@ -103,7 +103,9 @@ validate the selected pair. Use docker compose up -d for ordinary restarts.
 - [Roadmap](docs/roadmap.md)
 - [Decision log](docs/decisions.md) · [Changelog](CHANGELOG.md)
 
-For local development use Python 3.12 and `uv sync --frozen` with algo/ cloned.
+## Local development
+
+Use Python 3.12 and `uv sync --frozen` with algo/ cloned.
 Run `uv run ruff check ro_cano tests algo` and
 `uv run python -m unittest discover -s tests -v`. Set TEST_DSN to an empty
 disposable PostgreSQL database to include integration coverage.

@@ -41,7 +41,7 @@ docker compose --project-directory "$stage" --env-file "$stage/.env" -f "$stage/
 docker build -t "$image" "$stage"
 sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$stage/algo:/app/algo:ro" -v "$stage/etc:/app/etc:ro")
 "${sandbox[@]}" --entrypoint ruff "$image" check algo ro_cano tests
-timeout 90 "${sandbox[@]}" --entrypoint python "$image" -m unittest discover -s tests
+timeout 90 "${sandbox[@]}" --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 --entrypoint python "$image" -m unittest discover -s tests
 name=$(docker compose exec -T runner python -c 'print(open("/proc/1/cmdline","rb").read().split(b"\0")[-2].decode())')
 [[ $name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
 timeout 90 "${sandbox[@]}" "$image" check "$name" --all

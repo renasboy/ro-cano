@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 setup fix
+
+- Provide temporary in-memory scratch space for offline tests in setup,
+  framework preflight and strategy updates. The test image remains read-only.
+  A failed test stops setup before services are replaced. No image version,
+  paper revision or schema change.
+
 ## 1.1.0 · 2027-01-01
 
 - Default to public Kraken BTC/EUR with a 180-minute single-runner lookback.

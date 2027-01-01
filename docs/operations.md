@@ -9,6 +9,25 @@ Keep .env private. Changing the generated passwords after initialization does
 not change stored accounts. See [maintenance](maintenance.md) for private backups,
 restore checks, health alerts and rollback. Check free disk before long runs.
 
+### If setup stops at the tests
+
+`bin/setup` builds the image before testing it. If tests fail, it exits before
+the database migration and the final Compose startup. Old services may still
+be running, even if a one-off command uses the new image and settings.
+Inspect the running containers with `docker compose ps -a`. Do not remove
+volumes. Fix the test failure, then rerun `./bin/setup` and wait for the Grafana
+address. If the runner remains unhealthy, inspect
+`docker compose logs --tail=80 runner listener executor` and check
+`./bin/maintenance health`. The runner health check measures worker heartbeats
+and expected revisions, not prices.
+
+The setup tests run offline with a read-only filesystem and a temporary
+in-memory `/tmp`. The image has no host tools, dashboard files or test
+database. Tests that require these are skipped intentionally, not counted
+as passes. For the full suite, follow the [local development instructions](../README.md#local-development)
+in a checkout with the pinned strategies and a separate disposable PostgreSQL
+database. Never point `TEST_DSN` at the running installation.
+
 ## Container image footprint
 
 Grafana uses the official Alpine-based slim image and PostgreSQL uses Alpine
@@ -94,7 +113,8 @@ docker compose logs --tail=40 listener
 ./bin/ro-cano orders my_first_algo
 ```
 
-With no argument, `feed` only reads the configured market's PostgreSQL data.
+With no argument, `feed` reads the configured market's PostgreSQL data from a
+new one-off container. It does not confirm the running listener uses that image.
 Check `kind`, `close`, `last_close_utc`, `age_seconds` and `fresh`. A close
 older than three minutes or a future timestamp is flagged. Recheck after a
 minute to confirm the timestamp advances. If it does not, inspect listener

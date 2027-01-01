@@ -100,7 +100,7 @@ if [[ -f etc/feed.toml ]]; then sandbox+=(-v "$PWD/etc/feed.toml:/app/etc/feed.t
 candidate=("${sandbox[@]}" -v "$tmp/candidate:/app/algo:ro")
 "${candidate[@]}" --entrypoint ruff "$image" check algo ro_cano tests
 timeout 90 "${candidate[@]}" "$image" check "$strategy"
-timeout 90 "${candidate[@]}" --entrypoint python "$image" -m unittest discover -s tests
+timeout 90 "${candidate[@]}" --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 --entrypoint python "$image" -m unittest discover -s tests
 if [[ $mode == --compare ]]; then
   archive baseline "$old"
   mkdir -m 755 "$tmp/data"
