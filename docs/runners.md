@@ -78,6 +78,34 @@ warmup. A 300-minute backtest needs 1,470 consecutive closes. Check the
 **Latest decisions** panel for the rule ID and the indicators it read; a
 filled order is shown separately. See the [strategy guide](https://github.com/renasboy/ro-cano-algos/blob/main/ro_cano_che_ritorna.md).
 
+## Maddog
+
+Maddog is a separate paper strategy, not an update to Ro Cano che ritorna.
+To keep current sessions running, do not pull into the mounted checkout
+yet. The shared revision hashes all strategy Python files. The first runner
+restart after adding the module archives existing wallets and cancels pending
+orders, even if Maddog is not enabled. Open inventory is neither sold nor
+carried into the new wallets.
+
+When ready, [back up](maintenance.md), pull both repositories as above and
+append this block to the existing `etc/runners.toml`:
+
+```toml
+[runners.maddog]
+lookback = 1170
+```
+
+Run `./bin/setup`, then `./bin/ro-cano status` and
+`./bin/ro-cano orders maddog`. With 1,470 consecutive closes you can compare
+the two strategies over the same 300 scored minutes:
+
+```sh
+./bin/ro-cano backtest-compare maddog,ro_cano_che_ritorna --minutes 300
+```
+
+See the [Maddog guide](https://github.com/renasboy/ro-cano-algos/blob/main/maddog.md)
+for rule IDs, entry vetoes and exit priority.
+
 ## Inspect and control one strategy
 
 ```sh

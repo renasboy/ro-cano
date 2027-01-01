@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 Maddog paper strategy
+
+- Pin the independent Maddog rewrite and test its rule sequence. See
+  [runner setup](docs/runners.md#maddog). No schema or engine changes.
+  Adding a Python module changes all shared revisions on restart.
+
 ## 1.1.0 paper strategy update
 
 - Add historical SMA and MACD histogram offsets and a durable trading cycle

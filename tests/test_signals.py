@@ -90,8 +90,39 @@ class Signals(unittest.TestCase):
         result = replay(strategy, self.bars[:182], 1000, 0.004)
         self.assertEqual(result["fills"], 2)
 
-    def test_port_when_installed(self):
-        name = "ro_cano_che_ritorna"
+    def test_ro_cano_che_ritorna_when_installed(self):
+        self.check_strategy(
+            "ro_cano_che_ritorna",
+            [
+                "B0070",
+                "S1081",
+                "B0460",
+                "S1382",
+                "B0852",
+                "S1129",
+                "B1188",
+                "S0827",
+                "B1464",
+            ],
+        )
+
+    def test_maddog_when_installed(self):
+        self.check_strategy(
+            "maddog",
+            [
+                "B0071",
+                "S1082",
+                "B0524",
+                "S1383",
+                "B0856",
+                "S1130",
+                "B1070",
+                "S0828",
+                "B1470",
+            ],
+        )
+
+    def check_strategy(self, name, rule_ids):
         if not Path(f"algo/{name}.py").is_file():
             self.skipTest("requires the optional strategy")
         fn = load(name)
@@ -115,18 +146,19 @@ class Signals(unittest.TestCase):
                 self.assertIn("sma", order.reason)
                 policy.execute(wallet, order, bars[i].open, opened_at=bars[i - 1].t)
             wallet = Wallet(**asdict(wallet))
+        self.assertEqual([rule for rule, _, _ in matches], rule_ids)
         self.assertEqual(
-            matches,
+            [(side, percent) for _, side, percent in matches],
             [
-                ("B0070", "buy", 90),
-                ("S1081", "sell", 100),
-                ("B0460", "buy", 80),
-                ("S1382", "sell", 100),
-                ("B0852", "buy", 80),
-                ("S1129", "sell", 100),
-                ("B1188", "buy", 90),
-                ("S0827", "sell", 100),
-                ("B1464", "hold", 0),
+                ("buy", 90),
+                ("sell", 100),
+                ("buy", 80),
+                ("sell", 100),
+                ("buy", 80),
+                ("sell", 100),
+                ("buy", 90),
+                ("sell", 100),
+                ("hold", 0),
             ],
         )
         self.assertEqual(wallet.cycle_number, 5)
