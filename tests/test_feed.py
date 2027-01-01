@@ -318,6 +318,7 @@ class Dashboard(unittest.TestCase):
                 "migrations/004.sql",
                 "migrations/009.sql",
                 "migrations/010.sql",
+                "migrations/011.sql",
             ):
                 db.execute(Path("deploy", path).read_text())
             with (
@@ -441,17 +442,36 @@ class Dashboard(unittest.TestCase):
                         result.append(db.execute(sql).fetchall())
                     return result
 
-                signal, evidence = inspect(sid, T * 1000)
+                signal, evidence, replay = inspect(sid, T * 1000)
                 self.assertEqual(signal[0][9], "filled")
+                self.assertEqual(replay[0][1], f"./bin/ro-cano replay {sid} {T}")
+                from ro_cano.ops import decision
+
+                data = decision.export(db, sid, T)
+                self.assertEqual(data["inputs"]["wallet"]["cycle_number"], 0)
+                self.assertEqual(data["inputs"]["wallet"]["units"], 0)
+                self.assertEqual(data["inputs"]["minutes"], app.n)
+                self.assertEqual(data["bars"][-1]["t"], T)
+                self.assertEqual(data["recorded"]["indicators"]["sma3"], "100")
+                with patch.object(decision, "load", return_value=lambda b: b.hold()):
+                    result = decision.compare(data, "my_first_algo")
+                decision.store(db, result)
+                self.assertIn(("side", "buy", "hold"), inspect(sid, T * 1000)[2])
+                self.assertEqual(
+                    db.execute(
+                        "select count(*) from paper_orders where session_id=%s", (sid,)
+                    ).fetchone()[0],
+                    2,
+                )
                 self.assertEqual(dict(evidence)["sma3"], "100")
                 self.assertEqual(dict(evidence)["Entry gate"], "Open")
-                signal, evidence = inspect(peer, (T + 120) * 1000)
+                signal, evidence, replay = inspect(peer, (T + 120) * 1000)
                 self.assertEqual(signal[0][9], "No order · hold")
                 self.assertEqual(dict(evidence)["Entry gate"], "Closed")
                 self.assertEqual(dict(evidence)["Gate · spread_200_300"], "-0.015%")
-                self.assertEqual(inspect(peer, T * 1000), [[], []])
-                self.assertEqual(inspect(sid, "bad value"), [[], []])
-                self.assertEqual(inspect(sid, T * 1000, "demo BTC/EUR"), [[], []])
+                self.assertEqual(inspect(peer, T * 1000), [[], [], []])
+                self.assertEqual(inspect(sid, "bad value"), [[], [], []])
+                self.assertEqual(inspect(sid, T * 1000, "demo BTC/EUR"), [[], [], []])
                 db.execute("update sessions set active=false where id=%s", (sid,))
                 self.assertEqual(inspect(sid, T * 1000)[0][0][9], "filled")
                 waiting = app.session(db, "waiting", "a")

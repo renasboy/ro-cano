@@ -33,11 +33,12 @@ case "${1:-}" in
       echo "Allow time for the first closed candle, then recheck with bin/ro-cano feed."
       exit 0
     fi ;;
+ replay) shift; exec ./bin/replay "$@" ;;
  history-gaps|history-repair)
     exec docker compose exec -T runner python -m ro_cano.ops.history "$@" </dev/null ;;
  history-import) exec docker compose exec -T runner python -m ro_cano.app "$@" ;;
  status|orders|pause|resume|backtest|backtest-compare|cleanup|history-status|history-download) ;;
- *) echo 'Usage: bin/ro-cano console | rehearse [SCENARIO] | recover ID | rehearsals | status | orders [NAME] | pause NAME | resume NAME | check NAME [--it] | check --all | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | feed [kraken|bitvavo|coinbase|demo] | history-status | history-gaps [--minutes N] | history-repair EXCHANGE:PAIR [--minutes N] | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
+ *) echo 'Usage: bin/ro-cano console | rehearse [SCENARIO] | recover ID | rehearsals | status | orders [NAME] | pause NAME | resume NAME | check NAME [--it] | check --all | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | feed [kraken|bitvavo|coinbase|demo] | replay SESSION CLOSE_SECONDS [--strategy NAME] [--candidate-dir DIR] | history-status | history-gaps [--minutes N] | history-repair EXCHANGE:PAIR [--minutes N] | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
 esac
 # Use a separate process in the running paper service, not a new container.
 exec docker compose exec -T runner python -m ro_cano.app "$@" </dev/null

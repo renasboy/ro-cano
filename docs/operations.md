@@ -331,6 +331,36 @@ Do not load other intervals or pairs. Earlier data may contain gaps that block
 a backtest. The parser does not fetch the multi-gigabyte ZIP archive itself.
 Public API connectivity and archive files still need checking on your server.
 
+### Replay a decision
+
+From **Latest decisions**, click the time. In **Replay this decision**
+copy the command and run it from your Ro Cano installation. For example:
+
+```sh
+./bin/ro-cano replay 10 1798808700
+./bin/ro-cano replay 10 1798808700 --candidate-dir /path/to/another/algo
+./bin/ro-cano replay 10 1798808700 --strategy maddog
+```
+
+The two numbers are the session ID and the selected candle **close** in
+Unix seconds, not the fill time. The default candidate is the strategy
+of that session in the local checkout. Use a separate, trusted directory
+with API_VERSION and Python modules to try a revision without editing
+running strategies. An alternate module name is optional. Do not mount
+directories with secrets. Only run code you trust.
+
+The runner exports a read-only snapshot. An isolated, network-disabled
+container evaluates just that decision with the original wallet, sizing,
+fee, slippage and number of closed candles. It gets no database credentials.
+A missing or changed candle, a pre-1.4 decision or a candidate requesting
+more history stops the comparison. No orders are created or settled.
+The runner saves only the latest comparison per decision. Refresh Grafana
+to see changes. The JSON also includes the two decisions and candidate
+module SHA-256. A match means the recorded outputs agree, not that the
+code is identical. Indicators are limited to recorded RSI, histogram,
+gate values and values in the rule evidence. A hold with no reason does
+not reveal which condition failed.
+
 ## Paper execution and backtesting
 
 Pause or resume with `./bin/ro-cano pause my_first_algo` and

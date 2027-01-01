@@ -115,7 +115,13 @@ class DiagnosticsDB(unittest.TestCase):
         with psycopg.connect(os.environ["TEST_DSN"], autocommit=True) as db:
             db.execute("create temp table probe(x int)")
             db.execute("set search_path to pg_temp")
-            for name in ("schema.sql", "migrations/004.sql"):
+            for name in (
+                "schema.sql",
+                "migrations/004.sql",
+                "migrations/009.sql",
+                "migrations/010.sql",
+                "migrations/011.sql",
+            ):
                 db.execute(Path("deploy", name).read_text())
             db.execute("insert into candles values('demo',600,1,1,1,1,1)")
             db.execute(
@@ -127,12 +133,21 @@ class DiagnosticsDB(unittest.TestCase):
             db.execute(
                 "insert into paper_orders(session_id,decision_t,side,percentage,state) values(1,600,'buy',50,'pending')"
             )
+            db.execute(
+                "insert into paper_replays(session_id,t,result) values(1,600,'{}')"
+            )
             db.execute("insert into reports(market,strategy) values('demo','one')")
             db.execute("create temp table execution_orders(id int)")
             db.execute("insert into execution_orders values(1)")
             with db.transaction():
                 db.execute(sql)
-            for name in ("sessions", "decisions", "paper_orders", "reports"):
+            for name in (
+                "sessions",
+                "decisions",
+                "paper_orders",
+                "reports",
+                "paper_replays",
+            ):
                 self.assertEqual(
                     db.execute(f"select count(*) from pg_temp.{name}").fetchone()[0], 0
                 )
@@ -144,7 +159,7 @@ class DiagnosticsDB(unittest.TestCase):
                 db.execute("select id from execution_orders").fetchone(), (1,)
             )
             self.assertEqual(
-                db.execute("select version from schema_versions").fetchone(), (4,)
+                db.execute("select max(version) from schema_versions").fetchone(), (10,)
             )
             row = db.execute(
                 "insert into sessions(market,strategy,revision,wallet) values('demo','one','a','{}') returning id"
@@ -277,7 +292,7 @@ esac
         )
         self.assertEqual(
             statement.split("TRUNCATE TABLE ")[1],
-            "public.paper_orders, public.decisions, public.sessions, public.reports CONTINUE IDENTITY RESTRICT;",
+            "public.paper_replays, public.paper_orders, public.decisions, public.sessions, public.reports CONTINUE IDENTITY RESTRICT;",
         )
 
     def test_paper_reset_database_failure_does_not_restart(self):

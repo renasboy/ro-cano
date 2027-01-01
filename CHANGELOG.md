@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 · 2027-01-01
+
+- [Replay a decision](docs/operations.md#replay-a-decision) against the original
+  candle window, pre-decision wallet and settings. Show the latest comparison
+  in Grafana. Candidate evaluation is offline and never fills an order.
+- Add database instrumentation in 011, compatible with worker schema 10.
+  No engine or strategy revision change. Older decisions have no replay inputs.
+  Paper reset also clears comparisons.
+- Plan performance comparison, trade cycles and multiple markets in the
+  [roadmap](docs/roadmap.md).
+
 ## 1.3.0 · 2027-01-01
 
 - The listener now checks active paper strategies for missing closed minutes
