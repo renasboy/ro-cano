@@ -34,7 +34,7 @@ The rehearsal checks both hashes before starting a fresh PostgreSQL 17 container
 with no network, published ports, source credentials or persistent storage.
 It requires the local `postgres:17-alpine` image and enough memory for the
 restored cluster and temporary files. It restores in one transaction without
-owners or grants, checks schema 009, the application views and ledger
+owners or grants, checks schema 009 or 010, the application views and ledger
 invariants, clears the copied execution approval, and compares counts.
 The container is discarded on exit. This verifies data and structure, not
 role provisioning, all row values or a complete disaster recovery. Do not

@@ -1,0 +1,292 @@
+{
+  "uid": "ro-cano-decision",
+  "title": "Ro Cano  /  Paper decision",
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "refresh": "15s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "market",
+        "label": "Market",
+        "type": "textbox",
+        "hide": 2,
+        "query": "",
+        "current": {
+          "text": "",
+          "value": ""
+        },
+        "options": []
+      },
+      {
+        "name": "session",
+        "label": "Session",
+        "type": "textbox",
+        "hide": 2,
+        "query": "0",
+        "current": {
+          "text": "0",
+          "value": "0"
+        },
+        "options": []
+      },
+      {
+        "name": "at",
+        "label": "Decision time",
+        "type": "textbox",
+        "hide": 2,
+        "query": "0",
+        "current": {
+          "text": "0",
+          "value": "0"
+        },
+        "options": []
+      }
+    ]
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "Back to paper trading",
+      "url": "../ro-cano/paper-trading?var-market=${market:percentencode}&var-session=${session:percentencode}&${__url_time_range}",
+      "targetBlank": false
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "${market:text} \u00b7 signal and paper outcome",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select s.strategy, d.session_id, to_timestamp(d.t) as time, upper(d.side) as decision,\nnullif(d.pct,0) as requested_pct, c.c as close, d.rsi, d.histogram, round(d.equity::numeric,2) as equity,\ncase when d.side='hold' then 'No order \u00b7 hold' else coalesce(p.state,'No linked order') end as outcome,\nnullif(p.reason,'') as order_reason, to_timestamp(p.execution_t) as execution_time,\np.price as fill_price, p.amount, p.notional, p.fee, p.realized, d.decision_context->>'last_action' as previous_action, d.decision_context->>'has_position' as had_position\nfrom decisions d join sessions s on s.id=d.session_id\nleft join paper_orders p on p.session_id=d.session_id and p.decision_t=d.t\nleft join candles c on c.market=s.market and c.t=d.t\nwhere s.market = ${market:sqlstring}\nand d.session_id = substring(${session:sqlstring} from '^[0-9]{1,18}$')::bigint\nand d.t = substring(${at:sqlstring} from '^([0-9]{1,15})000$')::bigint",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ],
+      "description": "One exact paper decision. Close, RSI, histogram and equity refer to the decision candle. The optional fill is from the next candle, not this close.",
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "strategy"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "session_id"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Session"
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "requested_pct"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Requested"
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rsi"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "histogram"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 6
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "outcome"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "order_reason"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 215
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "execution_time"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Execution time"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fill_price"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Fill price"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "title": "Recorded rule and values",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 16
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "with chosen as (\n select d.reason, d.side, d.decision_context as ctx, d.reason ~ '^[^|]+ [|] cycle [0-9]+ [|] .+ [|] age=' as traced\n from decisions d join sessions s on s.id=d.session_id\n where s.market = ${market:sqlstring}\nand d.session_id = substring(${session:sqlstring} from '^[0-9]{1,18}$')::bigint\nand d.t = substring(${at:sqlstring} from '^([0-9]{1,15})000$')::bigint\n), rows as (\n select 0 as position, 'Rule' as field, split_part(reason,' | ',1) as value\n from chosen where traced\n union all\n select 1, 'Cycle', coalesce(ctx->>'cycle', split_part(reason,' | ',2)) from chosen where traced or ctx ? 'cycle'\n union all\n select 1, 'Entry gate', case when ctx->>'gate_open'='true' then 'Open' else 'Closed' end from chosen where ctx ? 'gate_open'\n union all\n select 1, 'Gate \u00b7 ' || g.key, g.value || '%' from chosen cross join lateral jsonb_each_text(ctx->'gate_percentages') g where not coalesce(traced,false)\n union all\n select 1, 'Last fill', upper(ctx->>'last_action') || ' \u00b7 ' || (ctx->>'seconds_since_last_fill') || ' s ago' from chosen where ctx ? 'seconds_since_last_fill'\n union all\n select 1, 'Position before decision', case when ctx->>'has_position'='true' then 'Held' else 'Flat' end from chosen where ctx ? 'has_position'\n union all\n select 2, 'Explanation', split_part(reason,' | ',3) from chosen where traced\n union all\n select 3, 'Reason', coalesce(nullif(btrim(reason),''),case when side='hold' then 'Hold \u00b7 no reason recorded by this strategy' else 'No reason recorded by this strategy' end)\n from chosen where traced is not true\n union all\n select 4, 'Additional context', split_part(reason,' | ',5)\n from chosen where traced and split_part(reason,' | ',5)<>''\n union all\n select 5+item.n, split_part(item.entry,'=',1), substring(item.entry from position('=' in item.entry)+1)\n from chosen cross join lateral unnest(string_to_array(split_part(reason,' | ',4),', ')) with ordinality as item(entry,n)\n where traced and position('=' in item.entry)>0\n)\nselect field,value from rows order by position,field",
+          "format": "table",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ],
+      "description": "Values are the context recorded by the strategy, not recomputed from later prices. A hold without a reason is not evidence that a specific condition failed.",
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "field"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "value"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "auto",
+                  "wrapText": true
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -556,6 +556,24 @@ class Bot:
         """Named values defined by this strategy for the current minute."""
         return Market()
 
+    def decision_context(self):
+        """Snapshot the inputs to this decision, not the wallet after settlement."""
+        result = {
+            "last_action": self.last_action,
+            "has_position": self.has_position,
+        }
+        if self.last_action in ("buy", "sell"):
+            result["seconds_since_last_fill"] = self.seconds_since_last_fill
+        if self._cycle_requested:
+            result["cycle"] = self._cycle_number
+            result["gate_open"] = self._cycle_open
+            result["gate_percentages"] = {
+                name: value
+                for name, value in self._gate_percentages.items()
+                if type(value) in (float, int) and -float("inf") < value < float("inf")
+            }
+        return result
+
     def _begin_rule(self):
         if "market" in self.__dict__:
             self.market.reset()

@@ -55,6 +55,9 @@ number of consecutive closed candles from the database. It retries the same
 close immediately if the candles are available. If not, it waits, keeps its
 heartbeat and writes no decision, order or wallet change. The worker remembers
 the larger window until restart. A missing minute breaks the sequence.
+Grafana's **Strategy overview** shows the worker's last available and
+required counts. `./bin/ro-cano status` also reports `history_available`,
+`history_required` and `history_t` (the checked close, UTC epoch seconds).
 The worker logs the required and available counts. `feed` reports the
 configured starting windows, not the workers' in-memory sizes. `check --all`
 shows the warmup used in a synthetic replay.
@@ -78,7 +81,8 @@ the worker. Backtests report them alongside the results.
 | `entry_group_sell_percentage` | 50 | Only the five exceptional sells in the entry groups of each port |
 
 An explicit `bot.buy(90)` still requests 90 percent. `max_buy_percentage`
-is a separate risk limit: it rejects a larger request rather than reducing
+defaults to 100 unless overridden globally or per runner. It is a separate
+risk limit: it rejects a larger request rather than reducing
 it. Both ports specify every buy. A partial exit leaves units in the wallet.
 The ports branch on the last fill, so a subsequent buy may occur while
 units remain. If the strategy requires a complete exit, use

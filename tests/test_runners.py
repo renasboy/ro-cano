@@ -233,6 +233,9 @@ class Profiles(unittest.TestCase):
             app.run(db, 3, strategy, bars[-1].t, window)
             self.assertEqual(calls, [180])
             self.assertIn("have 1199", log.getvalue())
+            self.assertEqual(
+                db.execute.call_args.args[1][:4], (bars[-1].t, 1199, 1250, 3)
+            )
             self.assertFalse(
                 any(
                     "insert into" in call.args[0] or "set wallet" in call.args[0]
@@ -242,6 +245,19 @@ class Profiles(unittest.TestCase):
             bars[50] = original
             app.run(db, 3, strategy, bars[-1].t, window)
         self.assertEqual(calls, [180, 1250])
+        checks = [
+            call.args[1][:3]
+            for call in db.execute.call_args_list
+            if "history_t=" in call.args[0]
+        ]
+        self.assertEqual(
+            checks,
+            [
+                (bars[-2].t, 1249, 1250),
+                (bars[-1].t, 1199, 1250),
+                (bars[-1].t, 1250, 1250),
+            ],
+        )
         self.assertEqual(
             sum(
                 "insert into decisions" in c.args[0] for c in db.execute.call_args_list
@@ -260,6 +276,28 @@ class Profiles(unittest.TestCase):
         )
         self.assertEqual(
             sum("worker_seen_at=" in c.args[0] for c in db.execute.call_args_list), 3
+        )
+
+    def test_decision_context_does_not_infer_a_rule_for_a_hold(self):
+        def strategy(bot):
+            bot.trading_cycle(False, spread_200_300=-0.015)
+            return bot.hold()
+
+        wallet = Wallet(last_action="buy", units=1, cost=100, last_fill_t=60)
+        decision, bot = decide(
+            strategy, [demo(i * 60) for i in range(180)], wallet, 0.004
+        )
+        self.assertEqual(decision.reason, "")
+        self.assertEqual(
+            bot.decision_context(),
+            dict(
+                last_action="buy",
+                has_position=True,
+                seconds_since_last_fill=178 * 60,
+                cycle=wallet.cycle_number,
+                gate_open=False,
+                gate_percentages={"spread_200_300": -0.015},
+            ),
         )
 
     def test_history_retry_does_not_hide_unrelated_errors(self):
@@ -309,7 +347,12 @@ class RunnersDB(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.execute("create temp table probe(x int)")
         self.db.execute("set search_path to pg_temp")
-        for path in ("schema.sql", "migrations/004.sql", "migrations/009.sql"):
+        for path in (
+            "schema.sql",
+            "migrations/004.sql",
+            "migrations/009.sql",
+            "migrations/010.sql",
+        ):
             self.db.execute(Path("deploy", path).read_text())
         self.names = roster()
         for key, value in (

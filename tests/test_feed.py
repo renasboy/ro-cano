@@ -262,6 +262,45 @@ class Dashboard(unittest.TestCase):
         self.assertIn("nullif(d.pct, 0) as requested_pct", sql)
         self.assertIn("join sessions s on s.id=d.session_id", sql)
 
+    @unittest.skipUnless(DASHBOARD.exists(), "requires provisioned dashboard")
+    def test_strategy_overview_and_decision_links(self):
+        panels = dashboard()["panels"]
+        by_id = {p["id"]: p for p in panels}
+        detail = json.loads(DASHBOARD.with_name("decision.json").read_text())
+        self.assertEqual(detail["uid"], "ro-cano-decision")
+        for idx, panel in enumerate(panels):
+            a = panel["gridPos"]
+            for other in panels[idx + 1 :]:
+                b = other["gridPos"]
+                self.assertTrue(
+                    a["x"] + a["w"] <= b["x"]
+                    or b["x"] + b["w"] <= a["x"]
+                    or a["y"] + a["h"] <= b["y"]
+                    or b["y"] + b["h"] <= a["y"]
+                )
+        for panel in (by_id[1], by_id[6]):
+            field = next(
+                x
+                for x in panel["fieldConfig"]["overrides"]
+                if x["matcher"]["options"] == "time"
+            )
+            url = field["properties"][0]["value"][0]["url"]
+            self.assertIn(detail["uid"], url)
+            self.assertIn("var-session=${__data.fields.session_id}", url)
+            self.assertIn("var-at=${__data.fields.time}", url)
+            self.assertIn("var-market=${market:percentencode}", url)
+        overview = by_id[1]["targets"][0]["rawSql"]
+        self.assertIn("s.history_available < s.history_required", overview)
+        self.assertIn("s.active and s.market", overview)
+        self.assertNotIn("${session:", overview)
+        self.assertIn("$__unixEpochFilter(d.t)", by_id[6]["targets"][0]["rawSql"])
+        for panel in detail["panels"]:
+            sql = panel["targets"][0]["rawSql"]
+            self.assertIn("d.session_id = substring(${session:sqlstring}", sql)
+            self.assertIn("d.t = substring(${at:sqlstring}", sql)
+            self.assertIn("s.market = ${market:sqlstring}", sql)
+            self.assertNotIn("s.active", sql)
+
     @unittest.skipUnless(
         os.getenv("TEST_DSN") and DASHBOARD.exists(),
         "requires PostgreSQL and dashboard",
@@ -270,7 +309,12 @@ class Dashboard(unittest.TestCase):
         with psycopg.connect(os.environ["TEST_DSN"], autocommit=True) as db:
             db.execute("create temp table probe(x int)")
             db.execute("set search_path to pg_temp")
-            for path in ("schema.sql", "migrations/004.sql", "migrations/009.sql"):
+            for path in (
+                "schema.sql",
+                "migrations/004.sql",
+                "migrations/009.sql",
+                "migrations/010.sql",
+            ):
                 db.execute(Path("deploy", path).read_text())
             with (
                 patch.object(app, "market", "kraken BTC/EUR"),
@@ -283,14 +327,27 @@ class Dashboard(unittest.TestCase):
                 ]
                 app.insert_candles(db, bars)
                 sid = app.session(db, "example", "a")
-                app.run(db, sid, lambda b: b.buy(), T)
+
+                def buy(bot):
+                    bot.trading_cycle(True, spread_200_300=-0.01)
+                    return bot.buy(
+                        reason="B001 | cycle 1 | Example | age=0s, close=100, fill=0, sma3=100"
+                    )
+
+                app.run(db, sid, buy, T)
                 app.insert_candles(db, [market.candle(T + 60, [101, 103, 99, 102, 1])])
                 app.execute(db, T + 60)
                 app.run(db, sid, lambda b: b.sell(), T + 60)
                 app.insert_candles(db, [market.candle(T + 120, [102, 103, 99, 101, 1])])
                 app.execute(db, T + 120)
                 app.run(db, sid, lambda b: b.buy(), T + 120)
-                app.run(db, app.session(db, "peer", "a"), lambda b: b.hold(), T + 120)
+                peer = app.session(db, "peer", "a")
+
+                def hold(bot):
+                    bot.trading_cycle(False, spread_200_300=-0.015)
+                    return bot.hold()
+
+                app.run(db, peer, hold, T + 120)
                 db.execute(
                     "insert into candles values('demo BTC/EUR',%s,1,1,1,1,1)", (T,)
                 )
@@ -319,6 +376,9 @@ class Dashboard(unittest.TestCase):
                     ).replace(
                         "$__unixEpochFilter(p.execution_t)",
                         f"p.execution_t between {T} and {end}",
+                    )
+                    sql = sql.replace(
+                        "$__unixEpochFilter(d.t)", f"d.t between {T} and {end}"
                     )
                     return db.execute(sql).fetchall()
 
@@ -362,3 +422,41 @@ class Dashboard(unittest.TestCase):
                 )
                 self.assertEqual(query(buys, sid + 1), [])
                 self.assertEqual(query(sells, sid + 1), [])
+
+                details = json.loads(DASHBOARD.with_name("decision.json").read_text())
+
+                def inspect(session, minute, venue="kraken BTC/EUR"):
+                    result = []
+                    for panel in details["panels"]:
+                        sql = (
+                            panel["targets"][0]["rawSql"]
+                            .replace("${market:sqlstring}", f"'{venue}'")
+                            .replace("${session:sqlstring}", f"'{session}'")
+                            .replace("${at:sqlstring}", f"'{minute}'")
+                        )
+                        result.append(db.execute(sql).fetchall())
+                    return result
+
+                signal, evidence = inspect(sid, T * 1000)
+                self.assertEqual(signal[0][9], "filled")
+                self.assertEqual(dict(evidence)["sma3"], "100")
+                self.assertEqual(dict(evidence)["Entry gate"], "Open")
+                signal, evidence = inspect(peer, (T + 120) * 1000)
+                self.assertEqual(signal[0][9], "No order · hold")
+                self.assertEqual(dict(evidence)["Entry gate"], "Closed")
+                self.assertEqual(dict(evidence)["Gate · spread_200_300"], "-0.015%")
+                self.assertEqual(inspect(peer, T * 1000), [[], []])
+                self.assertEqual(inspect(sid, "bad value"), [[], []])
+                self.assertEqual(inspect(sid, T * 1000, "demo BTC/EUR"), [[], []])
+                db.execute("update sessions set active=false where id=%s", (sid,))
+                self.assertEqual(inspect(sid, T * 1000)[0][0][9], "filled")
+                waiting = app.session(db, "waiting", "a")
+                app.run(db, waiting, lambda b: b.sma(450, minutes_ago=800), T + 120)
+                rows = query(
+                    next(p for p in config["panels"] if p["id"] == 1)["targets"][0]
+                )
+                self.assertEqual(len(rows), 2)
+                self.assertEqual(
+                    rows[1][2:4], ("Waiting for history", f"{app.n + 2} / 1250")
+                )
+                self.assertIsNone(rows[1][4])

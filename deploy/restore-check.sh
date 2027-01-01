@@ -12,13 +12,17 @@ pg_restore --single-transaction --exit-on-error --no-owner --no-privileges -d po
 psql -X -qAt -v ON_ERROR_STOP=1 -1 <<'SQL'
 DO $$
 BEGIN
- IF (SELECT max(version) FROM schema_versions) IS DISTINCT FROM 9
+ IF coalesce((SELECT max(version) FROM schema_versions),0) NOT IN (9,10)
     OR (SELECT count(*) FROM execution_guard) <> 1
     OR EXISTS (SELECT FROM sessions WHERE active AND paper_settings IS NULL)
     OR EXISTS (SELECT FROM paper_orders p JOIN decisions d
         ON d.session_id=p.session_id AND d.t=p.decision_t
         WHERE p.state='pending' AND d.processed)
  THEN RAISE EXCEPTION 'Unexpected schema or inconsistent ledger'; END IF;
+ IF (SELECT max(version) FROM schema_versions) = 10 THEN
+    PERFORM history_t, history_available, history_required FROM sessions LIMIT 0;
+    PERFORM decision_context FROM decisions LIMIT 0;
+ END IF;
  PERFORM 1 FROM status LIMIT 0;
  PERFORM 1 FROM paper_console_status LIMIT 0;
  PERFORM 1 FROM rehearsal_status LIMIT 0;

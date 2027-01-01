@@ -201,7 +201,7 @@ def require_schema(db):
         raise SystemExit(
             "Run ./bin/setup or ./bin/migrate to initialize the database"
         ) from None
-    if version != 9:
+    if version != 10:
         raise SystemExit("Schema version mismatch; run ./bin/setup")
 
 
@@ -281,6 +281,19 @@ class HistoryWindow:
         self.required = 0
         self.waiting_since = None
 
+    def record(self, db, sid, now, available):
+        # Record the final window, not intermediate retries. An unchanged
+        # shortage is polled every few seconds; avoid rewriting the same row.
+        db.execute(
+            """update sessions set worker_seen_at=clock_timestamp(),
+                history_t=%s, history_available=%s, history_required=%s
+               where id=%s and (worker_seen_at is null
+                or worker_seen_at < clock_timestamp()-interval '15 seconds'
+                or (history_t,history_available,history_required)
+                    is distinct from (%s,%s,%s))""",
+            (now, available, self.required, sid, now, available, self.required),
+        )
+
     def wait(self, sid, now, available):
         if self.waiting_since != now:
             print(
@@ -301,11 +314,6 @@ def run(db, sid, fn, now, window=None):
         ).fetchone()
         if not row or row[1] is None:
             return False
-        if row[3]:
-            db.execute(
-                "update sessions set worker_seen_at=clock_timestamp() where id=%s",
-                (sid,),
-            )
         if (
             row[2]
             or db.execute(
@@ -313,6 +321,11 @@ def run(db, sid, fn, now, window=None):
                 (sid, now),
             ).fetchone()
         ):
+            if row[3]:
+                db.execute(
+                    "update sessions set worker_seen_at=clock_timestamp() where id=%s",
+                    (sid,),
+                )
             return
         settings = Profile.restore(row[1])
         if window is None:
@@ -326,6 +339,7 @@ def run(db, sid, fn, now, window=None):
             bars = history(db, window.required, now)
             available = contiguous_count(bars, now)
             if available != window.required:
+                window.record(db, sid, now, available)
                 window.wait(sid, now, available)
                 return
             try:
@@ -344,13 +358,14 @@ def run(db, sid, fn, now, window=None):
             raise ValueError(
                 "Strategy did not settle on a history window after 32 attempts"
             )
+        window.record(db, sid, now, available)
         if before != (wallet.cycle_number, wallet.cycle_open):
             db.execute(
                 "update sessions set wallet=%s where id=%s",
                 (Jsonb(asdict(wallet)), sid),
             )
         db.execute(
-            "insert into decisions(session_id,t,side,pct,reason,rsi,histogram,equity) values(%s,%s,%s,%s,%s,%s,%s,%s)",
+            "insert into decisions(session_id,t,side,pct,reason,rsi,histogram,equity,decision_context) values(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (
                 sid,
                 now,
@@ -360,6 +375,7 @@ def run(db, sid, fn, now, window=None):
                 b.rsi,
                 b.macd_histogram,
                 b.balance.total_value,
+                Jsonb(b.decision_context()),
             ),
         )
         if d.side != "hold":
@@ -727,7 +743,8 @@ def main():
         if cmd == "status":
             for row in db.execute(
                 """select row_to_json(s) from
-                (select status.*,sessions.paper_settings,sessions.worker_seen_at
+                (select status.*,sessions.paper_settings,sessions.worker_seen_at,
+                        sessions.history_t,sessions.history_available,sessions.history_required
                  from status join sessions using(id) order by status.market,status.strategy) s"""
             ):
                 print(json.dumps(row[0]))

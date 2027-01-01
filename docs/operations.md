@@ -185,12 +185,48 @@ timestamp is that candle's close, when the result becomes available. A dot
 can therefore sit above or below the close line. Compare it with the paper
 ledger, not the decision timestamp. Holds, pending, expired, cancelled or
 rejected orders, backtests, rehearsals and real orders never add dots.
-A single filled buy is enough. **Latest decisions** shows strategy, session,
-requested percentage (blank for holds), order state and execution time next
-to the signal. If a filled order seems missing, select its
+A single filled buy is enough. If a filled order seems missing, select its
 market and paper session (or All sessions), include the execution time in the
 chart range, and check that its legend series is visible. The dashboard styles
 the buy and sell queries separately; Explore can use different colors.
+
+### Why is an algo not trading?
+
+**Strategy overview** shows all active sessions for the selected market,
+even if the dashboard time range or session filter excludes them. Compare:
+
+- **State** checks the worker heartbeat, pauses, history and decision
+  freshness. A heartbeat older than 90 seconds is stale. An active worker
+  can still be waiting for history. A stale feed or decision more than
+  three minutes behind the feed needs investigation.
+- **Have / need** is the number of consecutive candles available and the
+  number requested at the worker's last history check, not the database
+  total. A missing minute breaks the sequence. A blank means the worker
+  hasn't reported a check yet. A `720 / 1170` worker will not write a
+  decision until it has enough. The history time is the last checked close.
+- **Decision** and **Age** refer to the latest signal and the elapsed time
+  since its candle closed. **Last order** is independent: a later hold does
+  not erase a previous fill, cancellation, expiry or rejection. Scroll
+  right for the order reason, heartbeat, pause reason and wallet metrics.
+
+**Latest decisions** shows up to 100 decisions in the selected time range
+and session. Click a timestamp in either table to open **Paper decision**.
+The detail page uses the market, session ID and exact candle time; it does
+not substitute a newer decision on refresh. The timestamp is the signal
+time, not the fill time. The page shows the requested size, close, RSI,
+MACD histogram and the linked order's state, reason and fill details.
+A hold has no order. A buy or sell can be rejected in paper mode, for
+example if there's no position to sell or the order is below the minimum.
+
+**Recorded rule and values** shows the strategy's recorded explanation
+and the named indicator values used by a matching rule, where available.
+New decisions also record the position and previous fill before the signal,
+plus the cycle, gate status and gate percentages for strategies that use
+them. A plain `bot.hold()` can have no reason. The dashboard shows that
+explicitly; it does not invent a failed condition or rerun the strategy.
+For an explicit reason use `bot.hold(reason="Entry gate closed")`.
+Older decisions retain their original evidence; they have no new context.
+The close may be blank if the candle has been removed by retention.
 
 ### Historical data import
 
@@ -318,7 +354,7 @@ The root path is untouched. Database has no published port. Keep management off 
 
 ## Paper order ledger and risk controls
 
-Setup applies deploy/migrations/004.sql through 009.sql using the database administrator
+Setup applies deploy/migrations/004.sql through 010.sql using the database administrator
 inside the database container, then starts the application. This migration
 adds the paper order ledger, risk state and schema version without deleting data.
 Migration 005 adds the [private account audit](accounts.md) ledger.
@@ -330,6 +366,11 @@ database volume or revert to an old schema after a submission.
 Migration 008 adds a stopped-by-default submission guard. Old previews cannot
 be submitted. Existing orders can still be synchronized.
 Migration 009 adds per-session settings and worker heartbeats.
+Migration 010 adds the last history check to sessions and optional context
+to decisions. It does not backfill history. This revision changes the
+worker and engine source, so the first setup archives the old paper sessions,
+cancels their pending orders and starts fresh paper wallets. It does not
+delete candles or prior paper records.
 Setup also installs the restricted paper console views and controls. The new
 CONSOLE_PASSWORD is a database password, not a browser access code.
 Old completed decisions do not acquire invented historic fill information.

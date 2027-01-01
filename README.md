@@ -50,7 +50,10 @@ This saves the choice in ignored `etc/feed.toml` and recreates only the three
 paper services. See [market selection and troubleshooting](docs/operations.md#data).
 The Grafana **Market** selector changes the view only. In the first chart,
 green dots are filled paper buys and red dots are filled paper sells. No
-dots are expected while the strategy holds. See the [paper ledger](docs/operations.md#paper-execution-and-backtesting).
+dots are expected while the strategy holds. **Strategy overview** shows
+worker status and candle counts. Click a timestamp in **Latest decisions**
+to inspect the recorded rule, indicators and order outcome. See
+[how to read Grafana](docs/operations.md#read-the-price-chart).
 
 Open http://localhost:3300/grafana/ with admin and the value printed by
 `grep '^GRAFANA_PASSWORD=' .env`. For a remote server use an SSH tunnel
@@ -69,8 +72,10 @@ use 10080, or the [two-runner configuration](docs/runners.md). To retain
 demo mode, create `etc/feed.toml` with `source = "demo"` before setup.
 The new code changes the paper revision. Expect a new wallet; old sessions,
 orders and candles remain in the database. A switch back to a matching
-market and revision can resume that market's wallet. No schema change
-beyond 009 is required.
+market and revision can resume that market's wallet. Setup applies migration
+010 for history progress and decision context. Refresh Grafana after setup.
+For an older session, select its ID under **Paper session** and choose a
+time range covering its decisions.
 
 ```sh
 git pull --ff-only
@@ -87,7 +92,7 @@ for the disposable preview. Otherwise normal upgrades preserve the named volumes
 An upgrade that changes the paper revision starts a fresh session and retains prior
 sessions. The v0.13.0 engine changed the revision. **Upgrading from v0.13.0 to v1.0.0
 preserves the paper wallets and pauses** if the strategies and settings stay unchanged.
-Setup applies migrations 004–009 and the restricted
+Setup applies migrations 004–010 and the restricted
 console role before starting services.
 
 algorithms.lock pins the initial strategy tree. For a deliberately reviewed paper

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0 strategy overview and decision inspection
+
+- Grafana now shows active sessions, worker state, actual contiguous history,
+  the latest decision and the latest order for each strategy. Click the
+  decision time for the matching rule, recorded indicators and order details.
+  The price chart still marks only filled paper orders.
+- Migration 010 stores history progress and per-decision context without
+  inventing historical values. Back up first. This worker and engine revision
+  starts new paper sessions; old sessions, decisions and prices are retained.
+
 ## 1.1.0 Telegram notifications
 
 - Add [Telegram setup](docs/telegram.md), chat discovery, test delivery,
