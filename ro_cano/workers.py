@@ -1,14 +1,33 @@
 """One process and connection per paper strategy, supervised by the runner."""
 
+import json
 import signal
 import subprocess
 import sys
 import time
 import traceback
+from datetime import UTC, datetime
 
 import psycopg
 
 from . import app
+
+
+def report_failure(db, name, sid, error):
+    # No secrets, exception text or bot token in the worker-to-executor signal.
+    payload = json.dumps(
+        dict(
+            strategy=name,
+            session_id=sid,
+            market=app.market,
+            time=datetime.now(UTC).isoformat(),
+            error=type(error).__name__,
+        )
+    )
+    try:
+        db.execute("select pg_notify('ro_cano_paper_failures', %s)", (payload,))
+    except Exception:
+        print("Could not signal paper decision failure", file=sys.stderr)
 
 
 def worker(name, sid, expected):
@@ -16,16 +35,23 @@ def worker(name, sid, expected):
         raise SystemExit("Strategy or settings changed. Restart the runner.")
     fn = app.load(name)
     window = app.HistoryWindow()
+    failed = False
     with psycopg.connect("", autocommit=True) as db:
         app.require_schema(db)
         while True:
             try:
                 now = int(time.time()) // 60 * 60
-                if app.run(db, sid, fn, now, window) is False:
+                result = app.run(db, sid, fn, now, window)
+                if result is False:
                     return
+                if result is True:
+                    failed = False
             except psycopg.OperationalError:
                 raise
-            except Exception:
+            except Exception as error:
+                if not failed:
+                    report_failure(db, name, sid, error)
+                    failed = True
                 print(f"Paper decision failed for {name}", file=sys.stderr)
                 traceback.print_exc()
                 time.sleep(15)

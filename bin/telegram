@@ -1,0 +1,86 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+guide() {
+  cat <<'EOF'
+Ro Cano · Telegram for paper trading
+  ./bin/telegram setup                      Prepare missing settings, then show this guide
+  ./bin/telegram guide                      Show instructions without changing anything
+  ./bin/telegram apply                      Reload .env in the executor only
+  ./bin/telegram chat-id [--type private] [--match TEXT] [--wait 0-8]
+  ./bin/telegram check [--offline]           Verify bot and settings, or validate TOML only
+  ./bin/telegram test [--message TEXT]       Send one test; never places an order
+  ./bin/telegram install-timer               Install the five-minute health timer (systemd)
+
+1. Run ./bin/setup if this is a fresh checkout. Run ./bin/telegram setup.
+2. In Telegram, message @BotFather with /newbot. Follow the prompts.
+   Keep the token secret. Edit .env and set TELEGRAM_TOKEN=... (not in the shell).
+3. Open your new bot's chat and send /start. Then run:
+   ./bin/telegram apply
+   ./bin/telegram chat-id --type private
+   For multiple chats, send a unique non-secret message and use --match TEXT.
+4. Edit etc/notifications.toml: set chat_id to the number shown and enabled = true.
+   Set individual [events] switches and customize [messages]. No restart for TOML.
+   TELEGRAM_CHAT in .env is for older installations only. Leave it blank for new setups.
+5. Run ./bin/telegram check, then ./bin/telegram test. Check your phone.
+6. Run ./bin/maintenance health. To schedule it on a systemd host:
+   ./bin/telegram install-timer
+   systemctl list-timers 'ro-cano*'
+   journalctl -u ro-cano@health.service -n 30
+   sudo systemctl disable --now ro-cano@health.timer
+
+Only health checks need the timer. Paper fills and failures use the executor.
+See docs/telegram.md. Never post tokens or put them in command arguments.
+EOF
+}
+prepare() {
+  [ -f .env ] || { echo 'Run ./bin/setup first.' >&2; exit 1; }
+  for key in TELEGRAM_TOKEN TELEGRAM_CHAT; do
+    if ! grep -Eq "^[[:space:]]*(export[[:space:]]+)?$key[[:space:]]*=" .env; then
+      printf '\n%s=\n' "$key" >> .env
+    fi
+  done
+  if [ "${1:-}" = auto ] && grep -Eq '^[[:space:]]*(export[[:space:]]+)?TELEGRAM_TOKEN[[:space:]]*=[[:space:]]*[^[:space:]#]' .env; then
+    # Keep a working legacy bot active until the owner opts into TOML.
+    return
+  fi
+  if [ ! -e etc/notifications.toml ]; then
+    # The unprivileged container user must be able to read the non-secret TOML.
+    (umask 022; set -C; cat etc/notifications.example.toml > etc/notifications.toml)
+  fi
+}
+run() {
+  exec docker compose exec -T executor python -m ro_cano.ops.telegram "$@" </dev/null
+}
+case "${1:-guide}" in
+  guide|help|-h|--help) guide ;;
+  prepare) [ "$#" -eq 1 ] || exit 2; prepare auto ;;
+  setup) [ "$#" -eq 1 ] || exit 2; prepare; guide ;;
+  apply)
+    [ "$#" -eq 1 ] || exit 2
+    docker compose exec -T executor python -m ro_cano.ops.telegram check --offline </dev/null
+    docker compose up -d --force-recreate --no-deps --no-build executor
+    echo 'Executor recreated. Run ./bin/telegram chat-id or ./bin/telegram check.' ;;
+  chat-id|check|test) run "$@" ;;
+  install-timer)
+    [ "$#" -eq 1 ] || exit 2
+    [ "$(id -u)" != 0 ] || { echo 'Run as the deployment user, not root. The installer uses sudo.' >&2; exit 1; }
+    case "$PWD" in *[!a-zA-Z0-9_./-]*) echo 'Use a simple checkout path or install the timer manually.' >&2; exit 1 ;; esac
+    unit=/etc/systemd/system/ro-cano@health.service
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    sed -e "s|^User=.*|User=$(id -un)|" -e "s|/opt/ro-cano|$PWD|g" deploy/ro-cano@.service > "$tmp"
+    for file in "$unit" /etc/systemd/system/ro-cano@health.timer; do
+      source=$tmp
+      if [ "$file" != "$unit" ]; then source=deploy/ro-cano@health.timer; fi
+      if [ -e "$file" ]; then
+        cmp -s "$source" "$file" || { echo "Existing $file differs. Review it manually; not overwriting." >&2; exit 1; }
+      else
+        sudo install -m 644 "$source" "$file"
+      fi
+    done
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now ro-cano@health.timer
+    systemctl list-timers ro-cano@health.timer ;;
+  *) guide >&2; exit 2 ;;
+esac

@@ -1,0 +1,28 @@
+# Local copy: etc/notifications.toml. Never put the bot token here.
+[telegram]
+enabled = false
+chat_id = 0  # Replace with the numeric ID from ./bin/telegram chat-id
+
+[events]
+buy_filled = true
+sell_filled = true
+order_rejected = true
+order_expired = true
+risk_pause = true
+strategy_failed = true
+settlement_failed = true
+health_alert = true
+health_recovered = true
+
+# Plain text, no markup. See docs/telegram.md for available fields.
+[messages]
+buy_filled = "🟢 PAPER {strategy} #{session_id} · {market} · BUY {amount} @ {price} · fee {fee} · {time}"
+sell_filled = "🔴 PAPER {strategy} #{session_id} · {market} · SELL {amount} @ {price} · realized {realized} · fee {fee} · {time}"
+order_rejected = "PAPER {strategy} #{session_id} · {market} · {side} rejected: {reason}"
+order_expired = "PAPER {strategy} #{session_id} · {market} · {side} expired: {reason}"
+risk_pause = "Ro Cano PAPER {strategy}: {reason}. Trading paused."
+strategy_failed = "PAPER {strategy} #{session_id} · {market} · decision failed ({error}). Check runner logs."
+settlement_failed = "PAPER {strategy} #{session_id} · {market} · settlement failed ({error}). Check executor logs."
+health_alert = "Ro Cano paper alert: {status}"
+health_recovered = "Ro Cano paper health recovered"
+test = "Ro Cano PAPER · Telegram test. No order was placed."

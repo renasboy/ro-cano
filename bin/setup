@@ -27,6 +27,7 @@ for name in AUDIT_PASSWORD EXECUTION_PASSWORD CONSOLE_PASSWORD; do
     printf "\n%s=%s\n" "$name" "$password" >> .env
   fi
 done
+./bin/telegram prepare
 docker compose config -q
 docker compose build runner
 # Validate without database secrets, access to the host repository, or network.
@@ -39,14 +40,18 @@ echo 'Running offline tests (database and host-only tests are skipped).'
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
   -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro" \
+  -v "$PWD/etc/notifications.example.toml:/app/etc/notifications.example.toml:ro" \
   --entrypoint python "$image" -m unittest discover -s tests || {
     echo 'Offline tests failed. Setup stopped before starting or replacing services.' >&2
     exit 1
   }
 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
   -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc:/app/etc:ro" "$image" check "${STRATEGY:-my_first_algo}" --all
+docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v "$PWD/etc:/app/etc:ro" --entrypoint python "$image" -m ro_cano.ops.telegram check --offline
 docker compose up -d --wait --wait-timeout 120 --no-build db
 ./bin/migrate
 docker compose up -d --wait --wait-timeout 180 --no-build
+echo 'Optional Telegram setup: ./bin/telegram guide'
 echo 'Services started. Check the stored market price with ./bin/ro-cano feed.'
 echo 'Grafana: http://localhost:3300/grafana/ (admin, GRAFANA_PASSWORD in .env)'

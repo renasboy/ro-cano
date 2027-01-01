@@ -33,6 +33,10 @@ Daily commands reuse the running `runner` container. Use `./bin/ro-cano status`
 for the latest strategy decisions, `./bin/ro-cano orders my_first_algo` for
 paper orders, and `./bin/maintenance health` to check the services and feed.
 
+For optional [Telegram notifications](docs/telegram.md), run
+`./bin/telegram guide`. The guide covers BotFather, chat discovery, test
+messages, paper order and failure alerts, and the optional health timer.
+
 To switch feeds after setup, use **one** of these commands:
 
 ```sh

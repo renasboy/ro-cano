@@ -9,8 +9,6 @@ import traceback
 from dataclasses import asdict, astuple
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlencode
-from urllib.request import urlopen
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -33,6 +31,7 @@ from .market import (
     fetch_closed,
     kraken_archive_candles,
 )
+from .ops import telegram
 from .profiles import Profile, profiles, with_minimum
 from .risk import RiskState, liquidation_value
 
@@ -369,26 +368,14 @@ def run(db, sid, fn, now, window=None):
                 (sid, now, d.side, d.pct),
             )
         print(sid, now, d)
+        return True
 
 
 def notify(message):
     print(message)
-    token = os.getenv("TELEGRAM_TOKEN")
-    if token:
-        try:
-            with urlopen(
-                f"https://api.telegram.org/bot{token}/sendMessage",
-                urlencode(
-                    dict(chat_id=os.environ["TELEGRAM_CHAT"], text=message)
-                ).encode(),
-                timeout=8,
-            ) as r:
-                r.read()
-        except Exception:
-            print("Telegram delivery failed", file=sys.stderr)
 
 
-def execute(db, now=None):
+def execute(db, now=None, sender=None):
     """A bad session must not roll back a peer's fill or hold its lock."""
     if now is None:
         now = db.execute(
@@ -400,21 +387,43 @@ def execute(db, now=None):
         "select o,c from candles where market=%s and t=%s", (market, now)
     ).fetchone()
     ids = db.execute(
-        "select id from sessions where active and market=%s and paper_settings is not null order by id",
+        "select id,strategy from sessions where active and market=%s and paper_settings is not null order by id",
         (market,),
     ).fetchall()
-    for (sid,) in ids:
+    if sender:
+        sender.failed.intersection_update(sid for sid, _ in ids)
+    for sid, name in ids:
+        details = dict(
+            strategy=name,
+            session_id=sid,
+            market=market,
+            time=datetime.fromtimestamp(now, UTC).isoformat(),
+        )
         try:
-            warning = settle(db, sid, now, bar)
-        except Exception:
+            events = settle(db, sid, now, bar)
+        except Exception as error:
             print(f"Paper settlement failed for session {sid}", file=sys.stderr)
             traceback.print_exc()
+            if sender and sid not in sender.failed:
+                sender.failed.add(sid)
+                sender.submit(
+                    "settlement_failed", **details, error=type(error).__name__
+                )
             continue
-        if warning:
-            notify(warning)
+        # The transaction has committed. A skipped lock is not a recovery.
+        if events is None:
+            continue
+        if sender:
+            sender.failed.discard(sid)
+        for event, values in events:
+            if event == "risk_pause":
+                notify(f"Ro Cano PAPER {name}: {values['reason']}. Trading paused.")
+            if sender:
+                sender.submit(event, **details, **values)
 
 
 def settle(db, sid, now, bar):
+    events = []
     with db.transaction():
         row = db.execute(
             """select wallet,strategy,paused,pause_reason,risk,paper_settings
@@ -496,6 +505,23 @@ def settle(db, sid, now, bar):
                     raise RuntimeError(
                         "Missing or settled paper order for a pending decision"
                     )
+                order = dict(side=side, percentage=pct)
+                if fill:
+                    events.append(
+                        (
+                            f"{side}_filled",
+                            {
+                                **order,
+                                "amount": fill.amount,
+                                "price": fill.price,
+                                "fee": fill.fee,
+                                "notional": fill.notional,
+                                "realized": fill.realized,
+                            },
+                        )
+                    )
+                elif state in ("rejected", "expired"):
+                    events.append((f"order_{state}", {**order, "reason": reason}))
             db.execute(
                 "update decisions set processed=true,filled=%s where session_id=%s and t=%s",
                 (bool(fill), sid, t),
@@ -511,7 +537,8 @@ def settle(db, sid, now, bar):
             (Jsonb(asdict(w)), Jsonb(asdict(rs)), paused, pause_reason, sid),
         )
         if pause_reason and not prior:
-            return f"Ro Cano PAPER {name}: {pause_reason}. Trading paused."
+            events.append(("risk_pause", dict(reason=pause_reason)))
+    return events
 
 
 def set_pause(db, name, paused, acknowledge=False):
@@ -863,6 +890,10 @@ def main():
                 "synthetic" if source == "demo" else "public, no exchange credentials"
             )
             print(f"Paper listener: {market} ({kind})", flush=True)
+        if cmd == "executor":
+            sender = telegram.Sender()
+            db.add_notify_handler(sender.on_failure)
+            db.execute("LISTEN ro_cano_paper_failures")
         while True:
             now = int(time.time()) // 60 * 60
             if cmd == "listener":
@@ -878,7 +909,7 @@ def main():
                     traceback.print_exc()
                 time.sleep(20)
             else:
-                execute(db, now)
+                execute(db, now, sender)
                 time.sleep(2)
 
 

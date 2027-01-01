@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 Telegram notifications
+
+- Add [Telegram setup](docs/telegram.md), chat discovery, test delivery,
+  per-event templates and an optional health timer installer. Paper fills,
+  rejections, expirations and risk pauses notify after commit. Decision
+  and settlement failures are reported without sharing tokens with workers.
+- Back up first. This release changes the paper revision and starts new
+  sessions. Subsequent notification settings do not change the revision.
+
 ## 1.1.0 indicator helpers
 
 - Add SMA crossings, candle highs and lows, Donchian channels, customizable

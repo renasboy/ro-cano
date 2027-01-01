@@ -64,13 +64,21 @@ else
   status=OK
   echo 'Ro Cano paper health: OK'
 fi
-if [[ ${RO_CANO_HEALTH_TELEGRAM:-false} == true ]]; then
+if [[ -f etc/notifications.toml || ${RO_CANO_HEALTH_TELEGRAM:-false} == true ]]; then
   previous=OK
   if [[ -f .health-state ]]; then previous=$(cat .health-state); fi
   if [[ $previous != "$status" ]]; then
-    if [[ $status == OK ]]; then message='Ro Cano paper health recovered'; else message="Ro Cano paper alert: $status"; fi
+    command=(docker compose exec -T executor python -m ro_cano.ops notify)
+    if [[ -f etc/notifications.toml ]]; then
+      command+=(health)
+      message=$status
+    elif [[ $status == OK ]]; then
+      message='Ro Cano paper health recovered'
+    else
+      message="Ro Cano paper alert: $status"
+    fi
     printf '%s\n' "$message" > "$scratch/input"
-    if ! run_step 'Telegram delivery' "$scratch/input" docker compose exec -T executor python -m ro_cano.ops notify; then
+    if ! run_step 'Telegram delivery' "$scratch/input" "${command[@]}"; then
       echo 'Health notification failed; will retry on next check' >&2
       exit 1
     fi

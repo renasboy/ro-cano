@@ -2,8 +2,8 @@
 
 import os
 import sys
-from urllib.parse import urlencode
-from urllib.request import urlopen
+
+from . import telegram
 
 
 def issues(db, market, expected, now):
@@ -99,20 +99,22 @@ def show_storage():
 
 
 def notify(message):
-    import json
-
-    token, chat = os.environ.get("TELEGRAM_TOKEN"), os.environ.get("TELEGRAM_CHAT")
-    if not token or not chat or not message:
-        return False
     try:
-        body = urlencode(dict(chat_id=chat, text=message[:2000])).encode()
-        with urlopen(
-            f"https://api.telegram.org/bot{token}/sendMessage", body, timeout=8
-        ) as response:
-            return json.load(response).get("ok") is True
+        config = telegram.settings()
+        if not config.enabled:
+            return False
+        telegram.send(config.chat, message)
+        return True
     except Exception:
-        # Never print an exception containing a bot URL or a chat identifier.
         return False
+
+
+def health_notification(status):
+    config = telegram.settings()
+    event = "health_recovered" if status == "OK" else "health_alert"
+    message = config.render(event, status=status)
+    if message:
+        telegram.send(config.chat, message)
 
 
 if __name__ == "__main__":
@@ -120,6 +122,11 @@ if __name__ == "__main__":
         health()
     elif sys.argv[1:] == ["storage"]:
         show_storage()
+    elif sys.argv[1:] == ["notify", "health"]:
+        try:
+            health_notification(sys.stdin.read(2000).strip())
+        except Exception:
+            sys.exit("Health notification failed; see bin/telegram check")
     elif sys.argv[1:] == ["notify"]:
         sys.exit(0 if notify(sys.stdin.read(2000)) else 1)
     else:

@@ -17,3 +17,5 @@ etc/feed.toml
 
 .health.lock
 .health-state*
+
+etc/notifications.toml

@@ -94,13 +94,13 @@ For recurring checks install the [optional timer](operations.md#timers) and
 enable `ro-cano@health.timer`. It runs every five minutes. Inspect
 `journalctl -u ro-cano@health.service`. Stop the timer during planned outages.
 
-To also send changes to Telegram, configure the existing executor bot and set
-`RO_CANO_HEALTH_TELEGRAM=true` in the maintenance environment. Alert labels
-include strategy names, not wallets, balances or credentials. The host records
-the last successfully sent state in `.health-state`, suppresses duplicate
+For Telegram, use `./bin/telegram guide` and enable the desired health
+events in `etc/notifications.toml`. See [Telegram setup](telegram.md)
+for templates, the optional timer installer and legacy settings. The host
+records the last handled state in `.health-state`, suppresses duplicate
 messages, retries failed sends on the next check and sends one recovery notice.
 Delivery depends on the executor being reachable; use local logs for a host,
-Docker or executor outage. Do not enable this if you want local-only alerts.
+Docker or executor outage.
 
 ## Update and rollback rehearsal
 

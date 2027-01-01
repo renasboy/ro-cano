@@ -29,6 +29,7 @@ if ! git diff --quiet -- etc/ro-cano.toml; then
     }
     cp etc/ro-cano.toml "$stage/etc/ro-cano.toml"
 fi
+if [[ -f etc/notifications.toml ]]; then cp etc/notifications.toml "$stage/etc/notifications.toml"; fi
 if [[ -f etc/runners.toml ]]; then cp etc/runners.toml "$stage/etc/runners.toml"; fi
 if [[ -f etc/feed.toml ]]; then cp etc/feed.toml "$stage/etc/feed.toml"; fi
 mkdir "$stage/algo"
@@ -42,6 +43,9 @@ docker build -t "$image" "$stage"
 sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$stage/algo:/app/algo:ro" -v "$stage/etc:/app/etc:ro")
 "${sandbox[@]}" --entrypoint ruff "$image" check algo ro_cano tests
 timeout 90 "${sandbox[@]}" --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 --entrypoint python "$image" -m unittest discover -s tests
+if [[ -f "$stage/ro_cano/ops/telegram.py" ]]; then
+    "${sandbox[@]}" --entrypoint python "$image" -m ro_cano.ops.telegram check --offline
+fi
 name=$(docker compose exec -T runner python -c 'print(open("/proc/1/cmdline","rb").read().split(b"\0")[-2].decode())')
 [[ $name =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]
 timeout 90 "${sandbox[@]}" "$image" check "$name" --all

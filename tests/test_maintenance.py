@@ -85,14 +85,16 @@ class Diagnostics(unittest.TestCase):
 
     def test_transport_requires_acknowledgement_and_config(self):
         with (
-            patch.object(ops, "urlopen") as post,
+            patch.object(ops.telegram, "build_opener") as opener,
+            patch.object(ops.telegram, "CONFIG", Path("etc/nonexistent.toml")),
             patch.dict(os.environ, {}, clear=True),
         ):
+            post = opener.return_value.open
             self.assertFalse(ops.notify("test"))
             post.assert_not_called()
-            os.environ.update(TELEGRAM_TOKEN="fake", TELEGRAM_CHAT="fake")
+            os.environ.update(TELEGRAM_TOKEN="123:fake", TELEGRAM_CHAT="456")
             for body, result in (
-                (b'{"ok":true}', True),
+                (b'{"ok":true,"result":{}}', True),
                 (b'{"ok":false}', False),
                 (b"invalid", False),
             ):
@@ -226,6 +228,7 @@ case "$*" in
  'compose exec -T db psql '*--single-transaction*) cat > reset.sql; [ "${RESET_FAIL:-0}" != 1 ] ;;
  'compose ps --services --status running') printf '%s\\n' db runner listener ${EXECUTOR-executor} ;;
  'compose exec -T runner python -m ro_cano.ops health') echo "${PROBE:-OK}" ;;
+ 'compose exec -T executor python -m ro_cano.ops notify health') cat >> notifications; [ "${FAIL:-0}" != 1 ] ;;
  'compose exec -T executor python -m ro_cano.ops notify') cat >> notifications; [ "${FAIL:-0}" != 1 ] ;;
  'compose exec -T db psql '*)
     read -r line; read -r line; echo '00000001-00000001-1'
@@ -351,4 +354,18 @@ esac
             (self.root / "notifications").read_text().splitlines(),
             ["Ro Cano paper alert: stale candles"] * 2
             + ["Ro Cano paper health recovered"],
+        )
+
+    def test_toml_health_transitions_need_no_legacy_flag(self):
+        (self.root / "etc").mkdir()
+        (self.root / "etc/notifications.toml").touch()
+        self.env["PROBE"] = "stale candles"
+        self.invoke("health", ok=False)
+        self.invoke("health", ok=False)
+        self.env["PROBE"] = "OK"
+        self.invoke("health")
+        self.invoke("health")
+        self.assertEqual(
+            (self.root / "notifications").read_text().splitlines(),
+            ["stale candles", "OK"],
         )

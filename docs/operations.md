@@ -299,10 +299,10 @@ proportional cost basis, so a partial sale is one observation. Profit factor
 is null if there are no losing sells. Exposure is the percentage of bars with
 units held after the simulated fill. Results are not evidence of future profit.
 
-Optional Telegram alerts use TELEGRAM_TOKEN and TELEGRAM_CHAT in .env.
-Recreate executor after editing. Only the executor receives them. Falling
-below minimum_value in combined cash and marked units net of sale fee and simulated slippage pauses
-the session even if Telegram fails. Delivery is best effort. Never give these
+Optional [Telegram notifications](telegram.md) use `TELEGRAM_TOKEN` in
+`.env` and `etc/notifications.toml` for the chat, events and messages.
+Use `./bin/telegram guide` to get started. Only the executor receives the
+token. Risk pauses still take effect if delivery fails. Never give these
 containers exchange credentials.
 
 ## www.demofinance.com
@@ -434,7 +434,9 @@ Validation is not a security audit. Run only trusted Git code.
 
 ## Timers
 
-Edit User and WorkingDirectory plus ExecStart in deploy/ro-cano@.service
+For just the five-minute health timer, use `./bin/telegram install-timer`
+(see [Telegram setup](telegram.md#health-checks-and-systemd)). For manual
+installation, edit User and WorkingDirectory plus ExecStart in deploy/ro-cano@.service
 for the actual Docker user and checkout. That account must already have Docker
 access. Adjust OnCalendar in the .timer files as desired, then install.
 
