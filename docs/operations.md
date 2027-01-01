@@ -166,8 +166,11 @@ timestamp is that candle's close, when the result becomes available. A dot
 can therefore sit above or below the close line. Compare it with the paper
 ledger, not the decision timestamp. Holds, pending, expired, cancelled or
 rejected orders, backtests, rehearsals and real orders never add dots.
-A strategy can hold for a long time. Try a wider time range before assuming
-an empty overlay is an error.
+A single filled buy is enough. **Latest decisions** shows the order state and
+execution time next to the signal. If a filled order seems missing, select its
+market and paper session (or All sessions), include the execution time in the
+chart range, and check that its legend series is visible. The dashboard styles
+the buy and sell queries separately; Explore can use different colors.
 
 ### Historical data import
 

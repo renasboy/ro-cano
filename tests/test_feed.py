@@ -231,17 +231,28 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(
             panel["fieldConfig"]["defaults"]["custom"]["showPoints"], "never"
         )
-        for override, side, color in zip(
+        close, buy, sell = panel["targets"]
+        self.assertEqual(close["refId"], "A")
+        for target, override, side, color in zip(
+            (buy, sell),
             panel["fieldConfig"]["overrides"],
             ("buy", "sell"),
             ("#29A634", "#E02F44"),
             strict=True,
         ):
-            self.assertIn(side, override["matcher"]["options"])
+            self.assertEqual(target["refId"], "B" if side == "buy" else "C")
+            self.assertEqual(
+                override["matcher"], {"id": "byFrameRefID", "options": target["refId"]}
+            )
+            self.assertIn(f"p.side='{side}'", target["rawSql"])
+            self.assertIn("p.state='filled'", target["rawSql"])
+            self.assertIn(f"Paper {side}", target["rawSql"])
+            self.assertIn("$__unixEpochFilter(p.execution_t)", target["rawSql"])
             props = {p["id"]: p["value"] for p in override["properties"]}
             self.assertEqual(props["color"]["fixedColor"], color)
             self.assertEqual(props["custom.lineWidth"], 0)
             self.assertEqual(props["custom.showPoints"], "always")
+            self.assertGreaterEqual(props["custom.pointSize"], 10)
 
     @unittest.skipUnless(
         os.getenv("TEST_DSN") and DASHBOARD.exists(),
@@ -287,29 +298,39 @@ class Dashboard(unittest.TestCase):
                 self.assertEqual(
                     [row[1] for row in choices], ["all", str(sid + 1), str(sid)]
                 )
-                prices, fills = config["panels"][0]["targets"]
+                prices, buys, sells = config["panels"][0]["targets"]
 
-                def query(target, session="all"):
+                def query(target, session="all", end=T + 120):
                     sql = (
                         target["rawSql"]
                         .replace("${market:sqlstring}", "'kraken BTC/EUR'")
                         .replace("${session:sqlstring}", "'" + str(session) + "'")
                     )
                     sql = sql.replace(
-                        "$__unixEpochFilter(t)", f"t between {T} and {T + 120}"
+                        "$__unixEpochFilter(t)", f"t between {T} and {end}"
                     ).replace(
                         "$__unixEpochFilter(p.execution_t)",
-                        f"p.execution_t between {T} and {T + 120}",
+                        f"p.execution_t between {T} and {end}",
                     )
                     return db.execute(sql).fetchall()
 
                 self.assertEqual([r[1] for r in query(prices)], [100, 102, 101])
-                rows = query(fills, sid)
+                # A lone first fill must be visible before the first sell.
+                self.assertEqual(len(query(buys, sid, T + 60)), 1)
+                self.assertEqual(query(sells, sid, T + 60), [])
+                rows = query(buys, sid) + query(sells, sid)
                 self.assertEqual(len(rows), 2)
                 self.assertEqual(
                     [int(r[0].timestamp()) for r in rows], [T + 60, T + 120]
                 )
                 self.assertEqual([r[2].split()[1] for r in rows], ["buy", "sell"])
+                decisions = next(p for p in config["panels"] if p["id"] == 6)
+                recent = query(decisions["targets"][0], sid)
+                self.assertEqual(
+                    [row[3] for row in recent], ["pending", "filled", "filled"]
+                )
+                self.assertIsNone(recent[0][4])
+                self.assertEqual(recent[-1][4], rows[0][0])
                 self.assertEqual(
                     [r[1] for r in rows],
                     [
@@ -319,4 +340,5 @@ class Dashboard(unittest.TestCase):
                         )
                     ],
                 )
-                self.assertEqual(query(fills, sid + 1), [])
+                self.assertEqual(query(buys, sid + 1), [])
+                self.assertEqual(query(sells, sid + 1), [])
