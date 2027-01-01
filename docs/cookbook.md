@@ -29,15 +29,25 @@ than zero through 100. None means hold. Keep functions deterministic.
 | bot.price, bot.price_ago(minutes=15), bot.price_ago(hours=1) | Latest close, earlier closes |
 | bot.hour.min, bot.day.max, bot.week.mean | Rolling close statistics, each supports min, max and mean |
 | bot.sma(20), bot.ema(20), bot.wma(20) | Simple, exponential and linearly weighted averages |
+| bot.sma(20, minutes_ago=3) | Mean of 20 closes ending 3 closed minutes ago; requires 23 bars |
 | bot.rsi, bot.get_rsi(21) | Simple gain share over 14 or 21 changes, flat returns 50 |
 | bot.macd, bot.macd_signal, bot.macd_histogram | EMA 12 minus EMA 26, signal EMA 9, difference. Seeded on last 180 closes |
+| bot.macd_histogram_at(3) | Histogram ending 3 minutes ago, using the same trailing 180 closes as at that time |
 | bot.macd_trend | breakup or breakdown on histogram zero crossings, otherwise up or down |
 | bot.atr, bot.bollinger.upper, bot.bollinger.lower | Mean true range 14, SMA 20 plus/minus two population standard deviations |
 | bot.roc(10), bot.momentum(10) | Percentage and absolute change |
 | bot.is_rising(15), bot.is_falling(15) | Compare endpoints 15 minutes apart |
 | bot.balance.base, bot.balance.quote, bot.balance.total_value | Units, cash and gross marked equity |
 | bot.last_action, bot.last_trade_price | Last fill, initially hold and zero |
+| bot.seconds_since_last_fill | Seconds since the simulated fill at the next open, zero before the first fill |
 | bot.has_position, bot.break_even_price | Positive units and average fee-adjusted exit price |
+
+For a multi-stage strategy, `cycle = bot.trading_cycle(gate_open)` is optional.
+Call it exactly once per decision with a boolean. Reopening starts cycle one,
+closing retains the number and a sell signal advances it even if the fill is
+rejected. The state belongs to this paper session and is persisted atomically
+with the decision. Avoid process globals. For an example see
+[Ro Cano che ritorna](https://github.com/renasboy/ro-cano-algos/blob/main/ro_cano_che_ritorna.md).
 
 Window lengths cannot exceed the configured lookback. The weekly example needs
 10080 minutes. Inspect boring_but_safe.py for combined conditions. The name

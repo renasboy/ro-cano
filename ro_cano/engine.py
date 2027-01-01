@@ -74,6 +74,9 @@ class Wallet:
     last_trade_price: float = 0.0
     fees_paid: float = 0.0
     realized_profit: float = 0.0
+    last_fill_t: int | None = None
+    cycle_number: int = 0
+    cycle_open: bool = False
 
     def fill(self, d, price, fee):
         d.validate()
@@ -129,6 +132,12 @@ class Bot:
         self.bars = bars
         self.p = p = Window(bars, 0, len(bars), close=True)
         self.price = p[-1]
+        self.seconds_since_last_fill = (
+            bars[-1].t - wallet.last_fill_t if wallet.last_fill_t is not None else 0
+        )
+        self._cycle_number = wallet.cycle_number
+        self._cycle_open = wallet.cycle_open
+        self._cycle_requested = False
         self.last_action = wallet.last_action
         self.last_trade_price = wallet.last_trade_price
         self.fee = fee
@@ -155,9 +164,12 @@ class Bot:
 
     @cached_property
     def _macd(self):
+        return self._macd_at(0)
+
+    def _macd_at(self, minutes_ago):
         # Keep the original 180-close seed for each decision. A running EMA
         # would give different results when the left edge of the window moves.
-        s = self.p[-180:]
+        s = self._closed_window(180, minutes_ago)
         m = [a - b for a, b in zip(ema(s, 12)[14:], ema(s, 26))]
         signal = ema(m, 9)
         h = m[-1] - signal[-1]
@@ -184,6 +196,12 @@ class Bot:
     @property
     def macd_histogram(self):
         return self._macd.histogram
+
+    def macd_histogram_at(self, minutes_ago=0):
+        """EMA(12) minus EMA(26), less the EMA(9) of that difference."""
+        if minutes_ago == 0 and type(minutes_ago) is int:
+            return self.macd_histogram
+        return self._macd_at(minutes_ago).histogram
 
     @property
     def macd_trend(self):
@@ -259,8 +277,24 @@ class Bot:
     def month(self):
         return self.stats(43200)
 
-    def sma(self, n):
-        return fmean(self.window(n))
+    def _closed_window(self, n, minutes_ago):
+        if (
+            type(n) is not int
+            or type(minutes_ago) is not int
+            or n < 1
+            or minutes_ago < 0
+        ):
+            raise ValueError(
+                "Expected a positive period and a nonnegative minute offset"
+            )
+        end = len(self.p) - minutes_ago
+        if end < n:
+            raise ValueError("Insufficient history / Dati insufficienti")
+        return self.p[end - n : end]
+
+    def sma(self, n, *, minutes_ago=0):
+        """Mean of n closes ending minutes_ago closed minutes before now."""
+        return fmean(self._closed_window(n, minutes_ago))
 
     def ema(self, n):
         return ema(self.p, n)[-1]
@@ -299,6 +333,20 @@ class Bot:
     def week(self):
         return self.stats(10080)
 
+    def trading_cycle(self, gate_open):
+        """Start at one on reopening; keep the phase while closed.
+
+        A sell signal advances the phase, even if execution is rejected.
+        Call once per decision. Nothing is committed until validation succeeds.
+        """
+        if self._cycle_requested or type(gate_open) is not bool:
+            raise ValueError("Call trading_cycle once with a boolean")
+        self._cycle_requested = True
+        if gate_open and not self._cycle_open:
+            self._cycle_number = 1
+        self._cycle_open = gate_open
+        return self._cycle_number
+
     def buy(self, percentage=50, reason=""):
         return Decision("buy", percentage, reason)
 
@@ -316,7 +364,11 @@ def decide(fn, bars, wallet, fee, slippage_bps=0):
         result = bot.hold()
     if not isinstance(result, Decision):
         raise TypeError("Return bot.buy(), bot.sell() or bot.hold()")
-    return result.validate(), bot
+    result.validate()
+    if bot._cycle_requested:
+        wallet.cycle_open = bot._cycle_open
+        wallet.cycle_number = bot._cycle_number + (result.side == "sell")
+    return result, bot
 
 
 def replay(
@@ -359,7 +411,11 @@ def replay(
                 rs, liquidation_value(w, bars[i].open, policy), bars[i - 1].t
             )
             reason = pause_reason or risk.reject_buy(d, w, fee)
-            fill = None if reason else policy.execute(w, d, bars[i].open)
+            fill = (
+                None
+                if reason
+                else policy.execute(w, d, bars[i].open, opened_at=bars[i - 1].t)
+            )
             rejected += d.side != "hold" and fill is None
             if fill:
                 count += 1

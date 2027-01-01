@@ -43,6 +43,41 @@ period are shared. Demo history is seeded for the longest configured lookback.
 The weekly example requires 10,080 closed minutes. A missing bar can delay
 one strategy without delaying a peer that needs less history.
 
+## Ro Cano che ritorna
+
+This strategy requires the matching framework and algorithm checkout. Back up
+before upgrading. The changed shared revision archives previous sessions and
+cancels pending paper orders. New wallets start at the configured capital.
+
+```sh
+git pull --ff-only
+git -C algo pull --ff-only
+```
+
+Add the following to `etc/runners.toml`, keeping existing sections. If the file
+does not exist, include the first block to keep the default example active.
+
+```toml
+[runners.my_first_algo]
+lookback = 180
+
+[runners.ro_cano_che_ritorna]
+lookback = 1170
+```
+
+```sh
+./bin/setup
+./bin/ro-cano feed
+./bin/ro-cano status
+./bin/ro-cano orders ro_cano_che_ritorna
+```
+
+SMA450 at a 720-minute offset needs 1,170 consecutive closes. If Kraken has
+only bootstrapped 720 minutes, wait for the remaining 450. Gaps interrupt
+warmup. A 300-minute backtest needs 1,470 consecutive closes. Check the
+**Latest decisions** panel for the rule ID and the indicators it read; a
+filled order is shown separately. See the [strategy guide](https://github.com/renasboy/ro-cano-algos/blob/main/ro_cano_che_ritorna.md).
+
 ## Inspect and control one strategy
 
 ```sh

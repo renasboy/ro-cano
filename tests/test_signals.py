@@ -1,0 +1,132 @@
+"""Minute offsets and durable cycle state for closed-bar paper strategies."""
+
+import unittest
+from dataclasses import asdict
+from pathlib import Path
+
+from ro_cano.engine import Bot, Candle, Wallet, decide, demo, load, replay
+from ro_cano.paper import PaperPolicy
+
+
+class Signals(unittest.TestCase):
+    def setUp(self):
+        self.bars = [demo(i * 60) for i in range(1171)]
+        self.bot = Bot(self.bars, Wallet(), 0.004)
+
+    def test_sma_endpoints_and_macd_alignment(self):
+        b = self.bot
+        self.assertEqual(b.sma(1, minutes_ago=1), self.bars[-2].close)
+        self.assertEqual(b.sma(2), (self.bars[-2].close + self.bars[-1].close) / 2)
+        self.assertAlmostEqual(
+            b.sma(450, minutes_ago=720),
+            sum(c.close for c in self.bars[1:451]) / 450,
+        )
+        self.assertEqual(b.macd_histogram_at(), b.macd_histogram)
+        for offset in (1, 2, 3, 5, 991):
+            earlier = Bot(self.bars[:-offset], Wallet(), 0.004)
+            self.assertEqual(b.macd_histogram_at(offset), earlier.macd_histogram)
+        for offset in (-1, 1.1, False, 992):
+            with self.assertRaises(ValueError):
+                b.macd_histogram_at(offset)
+        for period, offset in ((0, 0), (1, -1), (2, True), (450, 722)):
+            with self.assertRaises(ValueError):
+                b.sma(period, minutes_ago=offset)
+
+    def test_constant_and_linear_prices(self):
+        for slope in (0, 2):
+            bars = [
+                Candle(i * 60, p, p, p, p, 1)
+                for i in range(200)
+                for p in [1000 + slope * i]
+            ]
+            b = Bot(bars, Wallet(), 0.004)
+            self.assertAlmostEqual(b.macd, slope * 7)
+            self.assertAlmostEqual(b.macd_signal, slope * 7)
+            self.assertAlmostEqual(b.macd_histogram_at(5), 0)
+
+    def test_cycle_reopen_and_restart(self):
+        w = Wallet()
+        for gate, expected, side in (
+            (False, 0, "hold"),
+            (True, 1, "buy"),
+            (True, 1, "sell"),
+            (True, 2, "hold"),
+            (False, 2, "sell"),
+            (False, 3, "hold"),
+            (True, 1, "hold"),
+        ):
+
+            def signal(bot):
+                self.assertEqual(bot.trading_cycle(gate), expected)
+                return getattr(bot, side)()
+
+            decide(signal, self.bars, w, 0.004)
+            w = Wallet(**asdict(w))
+        self.assertEqual(w.cycle_number, 1)
+        self.assertTrue(w.cycle_open)
+        with self.assertRaises(ValueError):
+            decide(
+                lambda b: b.buy(0) if b.trading_cycle(False) == 1 else b.hold(),
+                self.bars,
+                w,
+                0.004,
+            )
+        self.assertTrue(w.cycle_open)
+
+    def test_elapsed_time_uses_only_actual_fills(self):
+        wallet = Wallet()
+        policy = PaperPolicy(0.004)
+        self.assertIsNone(policy.execute(wallet, self.bot.sell(), 100, opened_at=60))
+        self.assertIsNone(wallet.last_fill_t)
+        policy.execute(wallet, self.bot.buy(), 100, opened_at=self.bars[-2].t)
+        self.assertEqual(Bot(self.bars, wallet, 0.004).seconds_since_last_fill, 60)
+
+        def strategy(b):
+            if not b.has_position:
+                return b.buy()
+            self.assertEqual(b.seconds_since_last_fill, 60)
+            return b.sell()
+
+        result = replay(strategy, self.bars[:182], 1000, 0.004)
+        self.assertEqual(result["fills"], 2)
+
+    def test_port_when_installed(self):
+        name = "ro_cano_che_ritorna"
+        if not Path(f"algo/{name}.py").is_file():
+            self.skipTest("requires the optional strategy")
+        fn = load(name)
+        with self.assertRaisesRegex(ValueError, "1170"):
+            decide(fn, self.bars[:1169], Wallet(), 0.004)
+        report = replay(
+            fn, [demo(i * 60) for i in range(1260)], 1000, 0.004, 1170, slippage_bps=5
+        )
+        self.assertEqual((report["buys"], report["sells"]), (4, 3))
+        # Replay the first five cycles with a fresh engine instance per minute.
+        bars = [demo(i * 60) for i in range(1276)]
+        wallet = Wallet()
+        policy = PaperPolicy(0.004, 5, 5)
+        matches = []
+        for i in range(1170, 1276):
+            order, _ = decide(fn, bars[i - 1170 : i], wallet, 0.004, 5)
+            if order.side != "hold" or "entry blocked" in order.reason:
+                matches.append((order.reason[:5], order.side, order.pct))
+                self.assertIn("cycle ", order.reason)
+                self.assertIn("spread_200_300=", order.reason)
+                self.assertIn("sma", order.reason)
+                policy.execute(wallet, order, bars[i].open, opened_at=bars[i - 1].t)
+            wallet = Wallet(**asdict(wallet))
+        self.assertEqual(
+            matches,
+            [
+                ("B0070", "buy", 90),
+                ("S1081", "sell", 100),
+                ("B0460", "buy", 80),
+                ("S1382", "sell", 100),
+                ("B0852", "buy", 80),
+                ("S1129", "sell", 100),
+                ("B1188", "buy", 90),
+                ("S0827", "sell", 100),
+                ("B1464", "hold", 0),
+            ],
+        )
+        self.assertEqual(wallet.cycle_number, 5)

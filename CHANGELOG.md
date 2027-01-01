@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 paper strategy update
+
+- Add historical SMA and MACD histogram offsets and a durable trading cycle
+  with elapsed time since the last simulated fill. No new schema migration.
+- Pin the rewritten Ro Cano che ritorna strategy. See [runner setup](docs/runners.md#ro-cano-che-ritorna).
+  Rebuild with `./bin/setup`. The new shared revision starts fresh paper wallets.
+
 ## 1.1.0 host command fix
 
 - Reuse the running paper runner for CLI commands, including piped history

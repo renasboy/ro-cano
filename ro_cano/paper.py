@@ -33,7 +33,7 @@ class PaperPolicy:
             raise ValueError("Invalid execution price or side")
         return price * (1 + self.slippage_bps / 10000 * (1 if side == "buy" else -1))
 
-    def execute(self, wallet, decision, price):
+    def execute(self, wallet, decision, price, *, opened_at=None):
         decision.validate()
         if decision.side == "hold":
             return None
@@ -52,6 +52,7 @@ class PaperPolicy:
             return None
         if not wallet.fill(decision, price, self.fee):
             return None
+        wallet.last_fill_t = opened_at
         fill = Fill(side, price, amount, notional, notional * self.fee, realized)
         wallet.fees_paid += fill.fee
         wallet.realized_profit += realized

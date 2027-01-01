@@ -271,13 +271,20 @@ def run(db, sid, fn, now):
         if len(bars) != n or bars[-1].t != now or bars[0].t != now - 60 * (n - 1):
             print("Waiting for contiguous closed candles", market)
             return
+        wallet = Wallet(**row[0])
+        before = (wallet.cycle_number, wallet.cycle_open)
         d, b = decide(
             fn,
             bars,
-            Wallet(**row[0]),
+            wallet,
             settings.policy.fee,
             settings.policy.slippage_bps,
         )
+        if before != (wallet.cycle_number, wallet.cycle_open):
+            db.execute(
+                "update sessions set wallet=%s where id=%s",
+                (Jsonb(asdict(wallet)), sid),
+            )
         db.execute(
             "insert into decisions(session_id,t,side,pct,reason,rsi,histogram,equity) values(%s,%s,%s,%s,%s,%s,%s,%s)",
             (
@@ -394,7 +401,7 @@ def settle(db, sid, now, bar):
                     Decision(side, pct), w, policy.fee
                 )
                 if reason is None:
-                    fill = policy.execute(w, Decision(side, pct), bar[0])
+                    fill = policy.execute(w, Decision(side, pct), bar[0], opened_at=t)
                 state = "filled" if fill else "rejected"
                 reason = (
                     ""
