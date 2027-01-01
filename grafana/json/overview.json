@@ -351,7 +351,7 @@
                 "value": [
                   {
                     "title": "Inspect this decision",
-                    "url": "../ro-cano-decision/decision?var-session=${__data.fields.session_id}&var-at=${__data.fields.time}&var-market=${market:percentencode}&${__url_time_range}",
+                    "url": "/grafana/d/ro-cano-decision/ro-cano-paper-decision?var-session=${__data.fields.session_id}&var-at=${__data.fields.time}&var-market=${market:percentencode}&${__url_time_range}",
                     "targetBlank": false
                   }
                 ]
@@ -513,7 +513,7 @@
                 "value": [
                   {
                     "title": "Inspect this decision",
-                    "url": "../ro-cano-decision/decision?var-session=${__data.fields.session_id}&var-at=${__data.fields.time}&var-market=${market:percentencode}&${__url_time_range}",
+                    "url": "/grafana/d/ro-cano-decision/ro-cano-paper-decision?var-session=${__data.fields.session_id}&var-at=${__data.fields.time}&var-market=${market:percentencode}&${__url_time_range}",
                     "targetBlank": false
                   }
                 ]
@@ -892,7 +892,7 @@
     {
       "title": "Paper performance & cycles",
       "type": "link",
-      "url": "../ro-cano-performance/paper-performance?var-market=${market:percentencode}&var-session=${session:percentencode}&${__url_time_range}",
+      "url": "/grafana/d/ro-cano-performance/ro-cano-paper-performance?var-market=${market:percentencode}&var-session=${session:percentencode}&${__url_time_range}",
       "targetBlank": false
     }
   ]

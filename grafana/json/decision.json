@@ -52,7 +52,7 @@
     {
       "type": "link",
       "title": "Back to paper trading",
-      "url": "../ro-cano/paper-trading?var-market=${market:percentencode}&var-session=${session:percentencode}&${__url_time_range}",
+      "url": "/grafana/d/ro-cano/ro-cano-paper-trading?var-market=${market:percentencode}&var-session=${session:percentencode}&${__url_time_range}",
       "targetBlank": false
     }
   ],

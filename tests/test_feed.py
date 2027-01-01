@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import psycopg
 
@@ -269,6 +269,52 @@ class Dashboard(unittest.TestCase):
         self.assertIn("s.strategy, d.session_id, d.side", sql)
         self.assertIn("nullif(d.pct, 0) as requested_pct", sql)
         self.assertIn("join sessions s on s.id=d.session_id", sql)
+
+    @unittest.skipUnless(DASHBOARD.exists(), "requires provisioned dashboard")
+    def test_dashboard_links_keep_grafana_prefix(self):
+        # The default home page can be /grafana/, not /grafana/d/UID/slug.
+        # Both routes, with or without a trailing slash, must resolve identically.
+        dashboards = {
+            doc["uid"]: doc
+            for doc in (
+                json.loads(p.read_text()) for p in DASHBOARD.parent.glob("*.json")
+            )
+        }
+        overview = dashboards["ro-cano"]
+        links = [(overview["links"][0], "ro-cano-performance")]
+        for uid in ("ro-cano-decision", "ro-cano-performance"):
+            links.append((dashboards[uid]["links"][0], "ro-cano"))
+        for panel in overview["panels"]:
+            if panel["id"] in (1, 6):
+                time = next(
+                    f
+                    for f in panel["fieldConfig"]["overrides"]
+                    if f["matcher"]["options"] == "time"
+                )
+                links.append((time["properties"][0]["value"][0], "ro-cano-decision"))
+        self.assertEqual(len(links), 5)
+        for link, uid in links:
+            url = link["url"]
+            self.assertTrue(url.startswith(f"/grafana/d/{uid}/"))
+            self.assertIn(uid, dashboards)
+            for origin in ("http://localhost:3300", "https://example.test"):
+                for page in (
+                    "/grafana/",
+                    "/grafana/d/ro-cano/ro-cano-paper-trading",
+                    "/grafana/d/ro-cano/ro-cano-paper-trading/",
+                ):
+                    with self.subTest(page=page, target=uid):
+                        resolved = urlsplit(urljoin(origin + page, url))
+                        self.assertEqual(resolved.netloc, urlsplit(origin).netloc)
+                        self.assertEqual(
+                            resolved.path.split("/")[:4], ["", "grafana", "d", uid]
+                        )
+                        query = parse_qs(resolved.query)
+                        self.assertIn("var-session", query)
+                        self.assertIn("var-market", query)
+                        self.assertIn("${__url_time_range}", resolved.query)
+                        if uid == "ro-cano-decision":
+                            self.assertEqual(query["var-at"], ["${__data.fields.time}"])
 
     @unittest.skipUnless(DASHBOARD.exists(), "requires provisioned dashboard")
     def test_strategy_overview_and_decision_links(self):

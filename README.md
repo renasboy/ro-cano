@@ -1,4 +1,4 @@
-# Ro Cano · v1.5.0
+# Ro Cano · v1.5.1
 
 A paper trading lab for one-minute BTC/EUR strategies. Run one or more
 strategies, replay a period and inspect decisions in Grafana. Optional read-only
@@ -62,6 +62,19 @@ For the existing HTTPS site follow [operations](docs/operations.md).
 
 For optional local controls, run `./bin/ro-cano console` and follow the
 [private console guide](docs/console.md). No exchange keys are needed.
+
+## Grafana links on 1.5.1
+
+If already running 1.5.0, pull the update, restart only Grafana and
+reload the dashboard. The dashboard files are mounted directly.
+
+```sh
+git pull --ff-only
+docker compose restart grafana
+```
+
+This updates the dashboards without restarting paper services. For a full
+upgrade, including the image version, use the setup steps below.
 
 ## Upgrade to 1.5.0
 

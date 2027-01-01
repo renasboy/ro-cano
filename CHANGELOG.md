@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 · 2027-01-01
+
+- Keep decision, performance and return links under the configured `/grafana/`
+  prefix. Links work from both the Grafana home page and a dashboard URL.
+  No changes to the engine, paper sessions, or database.
+
 ## 1.5.0 · 2027-01-01
 
 - [Compare paper performance](docs/operations.md#compare-paper-performance)
