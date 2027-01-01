@@ -84,7 +84,7 @@ during this interval. Do not replace a single-runner configuration just to
 pass the two-runner check. Exercise [update and rollback](maintenance.md#update-and-rollback-rehearsal)
 on a separate disposable single-runner copy.
 
-For 1.1.0, follow the [upgrade notes](../README.md#upgrade-to-110) instead.
+For 1.2.0, follow the [upgrade notes](../README.md#upgrade-to-120) instead.
 
 ## What was verified for 1.0.0
 

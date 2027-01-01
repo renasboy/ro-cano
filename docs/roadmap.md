@@ -13,6 +13,7 @@ and release checks](acceptance.md). Live trading is not approved by this milesto
 | 0.13 | [Measure replay time, storage and resource use](performance.md). Tune only measured bottlenecks. |
 | 1.0 | Run the complete paper workflow from a clean installation and an upgrade. Document recovery and outstanding live checks. |
 | 1.1 | Check [public prices and paper fills](operations.md#data) without exchange keys. Compare a chart marker with its ledger row and confirm that changing the market never mixes prices. |
+| 1.2 | Verify dynamic history requirements, paper decision details and optional Telegram alerts. Compare the Python version, lockfile, image tags and release notes. |
 
 ## Acceptance run for 1.0
 

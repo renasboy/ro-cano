@@ -1,4 +1,4 @@
-# Ro Cano · v1.1.0
+# Ro Cano · v1.2.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Run one or more
 strategies, replay a period and inspect decisions in Grafana. Optional read-only
@@ -63,14 +63,21 @@ For the existing HTTPS site follow [operations](docs/operations.md).
 For optional local controls, run `./bin/ro-cano console` and follow the
 [private console guide](docs/console.md). No exchange keys are needed.
 
-## Upgrade to 1.1.0
+## Upgrade to 1.2.0
+
+This release includes the on-demand history window, strategy-owned
+indicators, Telegram alerts and the Grafana strategy and decision views.
+If you are already running the same engine and strategy files, the version
+bump alone does not change paper sessions.
+
+### Upgrading from 1.1.0
 
 Back up the database and settings. Review local edits to `etc/ro-cano.toml`
 before pulling; the template now selects Kraken and a 180-minute lookback
 for `my_first_algo`. Preserve any custom lookbacks. For the weekly example
 use 10080, or the [two-runner configuration](docs/runners.md). To retain
 demo mode, create `etc/feed.toml` with `source = "demo"` before setup.
-The new code changes the paper revision. Expect a new wallet; old sessions,
+If your engine or strategy revision changes, expect a new wallet; old sessions,
 orders and candles remain in the database. A switch back to a matching
 market and revision can resume that market's wallet. Setup applies migration
 010 for history progress and decision context. Refresh Grafana after setup.

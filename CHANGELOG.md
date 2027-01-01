@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.1.0 strategy overview and decision inspection
+## 1.2.0 · 2027-01-01
+
+This release collects the changes since the original 1.1.0. Updating
+only the release metadata does not change the paper revision. Upgrading
+from an earlier engine or strategy revision can archive sessions and
+start fresh wallets. Back up the database and settings before setup.
+
+### Strategy overview and decision inspection
 
 - Grafana now shows active sessions, worker state, actual contiguous history,
   the latest decision and the latest order for each strategy. Click the
@@ -10,7 +17,7 @@
   inventing historical values. Back up first. This worker and engine revision
   starts new paper sessions; old sessions, decisions and prices are retained.
 
-## 1.1.0 Telegram notifications
+### Telegram notifications
 
 - Add [Telegram setup](docs/telegram.md), chat discovery, test delivery,
   per-event templates and an optional health timer installer. Paper fills,
@@ -19,7 +26,7 @@
 - Back up first. This release changes the paper revision and starts new
   sessions. Subsequent notification settings do not change the revision.
 
-## 1.1.0 indicator helpers
+### Indicator helpers
 
 - Add SMA crossings, candle highs and lows, Donchian channels, customizable
   Bollinger bands and average true range, stochastic %K, Williams %R, CCI,
@@ -27,7 +34,7 @@
   See the [cookbook](docs/cookbook.md) and [ricettario](docs/ricettario.md).
   The engine revision changes, so back up before restarting paper sessions.
 
-## 1.1.0 history on demand
+### History on demand
 
 - Both large strategies now request history through the engine helpers,
   without a duplicate constant or per-runner setting. Workers retry only
@@ -35,7 +42,7 @@
   The paper check and backtests can extend warmup without shifting scored dates.
   Pull both repos and back up first. This revision starts fresh paper sessions.
 
-## 1.1.0 strategy-owned indicators
+### Strategy-owned indicators
 
 - Maddog and Ro Cano che ritorna now define their own averages, offsets,
   spreads and thresholds inside `decide(bot)`. The engine provides generic
@@ -43,7 +50,7 @@
   Pull both repositories together. This revision starts fresh paper sessions
   on restart. Back up first.
 
-## 1.1.0 single-function strategies
+### Single-function strategies
 
 - Maddog and Ro Cano che ritorna now keep their rules in one `decide(bot)`
   each. The engine provides `bot.market` and collects decision evidence.
@@ -51,20 +58,20 @@
   archives paper sessions, cancels pending paper orders and starts fresh
   wallets. It does not sell or transfer positions. Back up first.
 
-## 1.1.0 runner health timeout
+### Runner health timeout
 
 - Allow 15 seconds for the runner's Docker health check, matching the
   maintenance command. The worker, revision and heartbeat checks are
   unchanged. Recreate only the runner to apply this Compose change.
 
-## 1.1.0 lookback cache and paper reset
+### Lookback cache and paper reset
 
 - Validate strategy history requirements by file content, even when two
   edits share a size and timestamp. No data reset is required.
 - Add an optional [paper-only reset](docs/maintenance.md#start-fresh-without-losing-prices)
   that preserves prices and non-paper ledgers. Setup never runs it.
 
-## 1.1.0 strategy settings and decision traces
+### Strategy settings and decision traces
 
 - Use per-runner sizing defaults for omitted percentages and automatically
   honor the declared minimum history. Both ports retain their explicit buy
@@ -73,27 +80,27 @@
   No schema change. Back up, pull both repositories and run `./bin/setup`
   when ready to start fresh paper sessions.
 
-## 1.1.0 Maddog paper strategy
+### Maddog paper strategy
 
 - Pin the independent Maddog rewrite and test its rule sequence. See
   [runner setup](docs/runners.md#maddog). No schema or engine changes.
   Adding a Python module changes all shared revisions on restart.
 
-## 1.1.0 paper strategy update
+### Paper strategy update
 
 - Add historical SMA and MACD histogram offsets and a durable trading cycle
   with elapsed time since the last simulated fill. No new schema migration.
 - Pin the rewritten Ro Cano che ritorna strategy. See [runner setup](docs/runners.md#ro-cano-che-ritorna).
   Rebuild with `./bin/setup`. The new shared revision starts fresh paper wallets.
 
-## 1.1.0 host command fix
+### Host command fix
 
 - Reuse the running paper runner for CLI commands, including piped history
   imports. Keep isolated checks, the console and rehearsals separate.
 - Show each health step, bound stuck Docker calls and handle Ctrl+C without
   stopping services. No image, schema or paper execution changes.
 
-## 1.1.0 setup fix
+### Setup fix
 
 - Provide temporary in-memory scratch space for offline tests in setup,
   framework preflight and strategy updates. The test image remains read-only.
