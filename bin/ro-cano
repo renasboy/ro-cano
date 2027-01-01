@@ -33,8 +33,9 @@ case "${1:-}" in
       echo "Allow time for the first closed candle, then recheck with bin/ro-cano feed."
       exit 0
     fi ;;
- history-import) exec docker compose run -T --rm --no-deps runner "$@" ;;
+ history-import) exec docker compose exec -T runner python -m ro_cano.app "$@" ;;
  status|orders|pause|resume|backtest|backtest-compare|cleanup|history-status|history-download) ;;
  *) echo 'Usage: bin/ro-cano console | rehearse [SCENARIO] | recover ID | rehearsals | status | orders [NAME] | pause NAME | resume NAME | check NAME [--it] | check --all | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | feed [kraken|bitvavo|coinbase|demo] | history-status | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
 esac
-docker compose run --rm --no-deps runner "$@"
+# Use a separate process in the running paper service, not a new container.
+exec docker compose exec -T runner python -m ro_cano.app "$@" </dev/null

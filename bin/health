@@ -6,13 +6,49 @@ umask 077
 [[ $# == 0 ]] || exit 2
 exec 9>.health.lock
 flock -n 9 || { echo 'Health check already running' >&2; exit 1; }
+scratch=$(mktemp -d)
+tmp=
+active=
+cleanup() {
+  rm -f -- "$scratch/output" "$scratch/input"
+  rmdir -- "$scratch"
+  if [[ -n $tmp ]]; then rm -f -- "$tmp"; fi
+}
+trap cleanup EXIT
+
+interrupt() {
+  trap - INT TERM HUP
+  # Signal only this check's timeout supervisor, never the running service.
+  if [[ -n $active ]]; then kill -TERM "$active" 2>/dev/null || :; fi
+  exit "$1"
+}
+trap 'interrupt 130' INT
+trap 'interrupt 143' TERM
+trap 'interrupt 129' HUP
+
+run_step() {
+  local label=$1 input=$2 rc=0
+  shift 2
+  echo "Checking $label..." >&2
+  # A trapped signal interrupts wait. Do not let Docker inherit the lock or
+  # keep a command-substitution pipe open after the timeout has exited.
+  timeout -k 2s 15s "$@" <"$input" >"$scratch/output" 9>&- &
+  active=$!
+  wait "$active" || rc=$?
+  active=
+  if (( rc != 0 )); then echo "$label failed (exit $rc)" >&2; fi
+  return "$rc"
+}
+
 issues=()
-if services=$(timeout 15 docker compose ps --services --status running 2>/dev/null); then
+if run_step 'Compose services' /dev/null docker compose ps --services --status running; then
+  services=$(<"$scratch/output")
   for name in db listener runner executor; do
     if ! grep -Fxq "$name" <<< "$services"; then issues+=("$name not running"); fi
   done
   if grep -Fxq runner <<< "$services" && grep -Fxq db <<< "$services"; then
-    if probe=$(timeout 15 docker compose exec -T runner python -m ro_cano.ops health 2>/dev/null) && [[ -n "$probe" ]]; then
+    if run_step 'paper health in runner' /dev/null docker compose exec -T runner python -m ro_cano.ops health &&
+       probe=$(<"$scratch/output") && [[ -n "$probe" ]]; then
       if [[ $probe != OK ]]; then issues+=("$probe"); fi
     else
       issues+=("paper probe failed")
@@ -33,14 +69,15 @@ if [[ ${RO_CANO_HEALTH_TELEGRAM:-false} == true ]]; then
   if [[ -f .health-state ]]; then previous=$(cat .health-state); fi
   if [[ $previous != "$status" ]]; then
     if [[ $status == OK ]]; then message='Ro Cano paper health recovered'; else message="Ro Cano paper alert: $status"; fi
-    if ! printf '%s\n' "$message" | timeout 15 docker compose exec -T executor python -m ro_cano.ops notify; then
+    printf '%s\n' "$message" > "$scratch/input"
+    if ! run_step 'Telegram delivery' "$scratch/input" docker compose exec -T executor python -m ro_cano.ops notify; then
       echo 'Health notification failed; will retry on next check' >&2
       exit 1
     fi
     tmp=$(mktemp .health-state.XXXXXXXX)
-    trap 'rm -f -- "$tmp"' EXIT
     printf '%s\n' "$status" > "$tmp"
     mv -f -- "$tmp" .health-state
+    tmp=
   fi
 fi
 [[ $status == OK ]]

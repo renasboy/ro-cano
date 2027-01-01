@@ -2,8 +2,10 @@
 
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from io import BytesIO
 from pathlib import Path
@@ -153,6 +155,11 @@ class Maintenance(unittest.TestCase):
         docker = self.root / "docker"
         docker.write_text("""#!/bin/sh
 set -eu
+if [ "$2" = "${BLOCK:-}" ]; then
+    trap '' TERM INT
+    touch blocked
+    sleep 30
+fi
 case "$*" in
  'compose ps --services --status running') printf '%s\\n' db runner listener ${EXECUTOR-executor} ;;
  'compose exec -T runner python -m ro_cano.ops health') echo "${PROBE:-OK}" ;;
@@ -199,6 +206,37 @@ esac
         (path / "database.dump").write_bytes(b"corrupt")
         self.assertIn("checksum", self.invoke("restore-check", "backup", ok=False))
         self.assertFalse((self.root / "launched").exists())
+
+    def test_interrupt_releases_health_lock(self):
+        for step in ("ps", "exec"):
+            with self.subTest(step=step):
+                blocked = self.root / "blocked"
+                blocked.unlink(missing_ok=True)
+                worker = subprocess.Popen(
+                    ["bin/maintenance", "health"],
+                    cwd=self.root,
+                    env=dict(self.env, BLOCK=step),
+                    start_new_session=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                try:
+                    deadline = time.monotonic() + 4
+                    while not blocked.exists() and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    self.assertTrue(blocked.exists())
+                    worker.send_signal(signal.SIGINT)
+                    _, stderr = worker.communicate(timeout=5)
+                    self.assertEqual(worker.returncode, 130, stderr)
+                    self.assertIn("Checking Compose services", stderr)
+                    if step == "exec":
+                        self.assertIn("Checking paper health in runner", stderr)
+                    self.assertIn("health: OK", self.invoke("health"))
+                finally:
+                    if worker.poll() is None:
+                        worker.kill()
+                        worker.communicate(timeout=5)
 
     def test_local_and_deduplicated_health_alerts(self):
         self.invoke("health")

@@ -139,6 +139,47 @@ class Feed(unittest.TestCase):
     @unittest.skipUnless(
         shutil.which("flock") and Path("bin/ro-cano").exists(), "host shell"
     )
+    def test_paper_commands_reuse_runner_and_only_import_reads_stdin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "bin").mkdir()
+            shutil.copy("bin/ro-cano", root / "bin/ro-cano")
+            docker = root / "docker"
+            docker.write_text('#!/bin/sh\nprintf "%s\\n" "$*"\ncat\n')
+            docker.chmod(0o755)
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"])
+            for cmd in (
+                "feed",
+                "status",
+                "orders my_first_algo",
+                "pause one",
+                "resume one",
+                "cleanup",
+                "backtest one",
+                "backtest-compare one,two",
+                "history-status",
+                "history-download kraken:BTC/EUR",
+                "history-import kraken:BTC/EUR",
+            ):
+                with self.subTest(cmd=cmd):
+                    result = subprocess.run(
+                        ["bin/ro-cano", *cmd.split()],
+                        cwd=root,
+                        env=env,
+                        input="csv data",
+                        text=True,
+                        capture_output=True,
+                        check=True,
+                        timeout=5,
+                    )
+                    expected = f"compose exec -T runner python -m ro_cano.app {cmd}\n"
+                    if cmd.startswith("history-import"):
+                        expected += "csv data"
+                    self.assertEqual(result.stdout, expected)
+
+    @unittest.skipUnless(
+        shutil.which("flock") and Path("bin/ro-cano").exists(), "host shell"
+    )
     def test_switch_only_recreates_paper_services(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

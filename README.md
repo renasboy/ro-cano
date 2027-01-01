@@ -29,6 +29,10 @@ Postgres, Grafana, listener, runner and executor. Allow a minute for the first
 closed candle. The feed command prints the latest price and age, not a quote
 from an open candle. A fresh worker may still be waiting for enough history.
 
+Daily commands reuse the running `runner` container. Use `./bin/ro-cano status`
+for the latest strategy decisions, `./bin/ro-cano orders my_first_algo` for
+paper orders, and `./bin/maintenance health` to check the services and feed.
+
 To switch feeds after setup, use **one** of these commands:
 
 ```sh

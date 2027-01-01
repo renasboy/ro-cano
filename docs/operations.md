@@ -113,8 +113,13 @@ docker compose logs --tail=40 listener
 ./bin/ro-cano orders my_first_algo
 ```
 
-With no argument, `feed` reads the configured market's PostgreSQL data from a
-new one-off container. It does not confirm the running listener uses that image.
+With no argument, `feed` reads the configured market's PostgreSQL data using
+the running `runner` container. It does not confirm the listener uses that image.
+Paper commands (including status, orders, pause/resume, cleanup, history and
+backtests) start a separate process there, not a new container. If the runner
+is stopped, inspect `docker compose ps -a` and `docker compose logs --tail=40 runner`.
+Large replays share resources with the worker. Offline checks, the console and
+rehearsals still use separate containers for isolation.
 Check `kind`, `close`, `last_close_utc`, `age_seconds` and `fresh`. A close
 older than three minutes or a future timestamp is flagged. Recheck after a
 minute to confirm the timestamp advances. If it does not, inspect listener
@@ -310,11 +315,16 @@ PostgreSQL and Grafana volumes remain intact for ordinary upgrades.
 ./bin/ro-cano status
 ```
 
-Each buy/sell decision creates a durable pending paper order. The executor locks
-its session, settles the order and wallet in one transaction, and records the
-fill price, amount, fee and realized profit. Missed minutes expire. A pause or
-session archive cancels pending intents. Holds do not create orders. Grafana
-shows order states and the pause reason.
+Each buy/sell decision creates a durable pending paper order. For example, a
+signal at the 13:05 close can show as pending in `orders` before the 13:06 close.
+Once the next candle is available, the executor uses its open (13:05) plus
+slippage for the simulated fill. The chart plots the fill at the candle's
+close timestamp (13:06). No exchange acknowledgment is involved.
+
+The executor locks the session and settles the order and wallet in one
+transaction, recording the fill price, amount, fee and realized profit.
+Missed minutes expire. A pause or session archive cancels pending intents.
+Holds do not create orders. Grafana shows order states and the pause reason.
 
 Copy desired keys from etc/risk.example.toml to etc/ro-cano.toml. The default
 paper risk thresholds are 30% peak liquidation-value drawdown, 5% UTC daily

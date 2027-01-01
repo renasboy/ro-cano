@@ -47,6 +47,12 @@ later orders and is not authoritative for an exchange.
 ./bin/maintenance health
 ```
 
+The command prints the current step to stderr. Each Docker call has its own
+15-second limit and a two-second grace period before forced termination.
+Ctrl+C stops the host check without stopping the services. If an earlier
+check was suspended with Ctrl+Z, use `jobs -l` in the same shell and end
+only that stopped job (e.g. `kill -KILL %1` for job 1). Do not remove the lock file.
+
 The command exits nonzero and reports problems locally if Compose is
 unavailable, a required service is down, or the database probe fails.
 The probe compares the active roster and revision with the running configuration,

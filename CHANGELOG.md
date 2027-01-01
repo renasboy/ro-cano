@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 host command fix
+
+- Reuse the running paper runner for CLI commands, including piped history
+  imports. Keep isolated checks, the console and rehearsals separate.
+- Show each health step, bound stuck Docker calls and handle Ctrl+C without
+  stopping services. No image, schema or paper execution changes.
+
 ## 1.1.0 setup fix
 
 - Provide temporary in-memory scratch space for offline tests in setup,

@@ -11,7 +11,7 @@ case "${1:-}" in
       -v "$PWD/algo:/app/algo:ro" --entrypoint python "$image" -m ro_cano.ops.benchmark "$@" ;;
   storage)
     [ "$#" -eq 1 ] || exit 2
-    exec docker compose exec -T runner python -m ro_cano.ops storage ;;
+    exec docker compose exec -T runner python -m ro_cano.ops storage </dev/null ;;
   backup|restore-check|health) task=$1; shift; exec "./bin/$task" "$@" ;;
   *) echo 'Usage: bin/maintenance cleanup | update | backup NEW_DIRECTORY | restore-check DIRECTORY | health | benchmark [--minutes N] [--repeat N] | storage' >&2; exit 2 ;;
 esac
