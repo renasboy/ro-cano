@@ -30,6 +30,7 @@ if ! git diff --quiet -- etc/ro-cano.toml; then
     cp etc/ro-cano.toml "$stage/etc/ro-cano.toml"
 fi
 if [[ -f etc/runners.toml ]]; then cp etc/runners.toml "$stage/etc/runners.toml"; fi
+if [[ -f etc/feed.toml ]]; then cp etc/feed.toml "$stage/etc/feed.toml"; fi
 mkdir "$stage/algo"
 git -C algo archive HEAD | tar -xf - -C "$stage/algo"
 if find "$stage/algo" -type l | grep -q .; then echo 'Algorithm symlinks require manual review'; exit 1; fi

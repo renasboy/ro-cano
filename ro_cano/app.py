@@ -26,7 +26,19 @@ from .market import (
 from .profiles import Profile, profiles
 from .risk import RiskState, liquidation_value
 
-cfg = tomllib.loads(Path("etc/ro-cano.toml").read_text())
+
+def load_config(directory):
+    cfg = tomllib.loads((directory / "ro-cano.toml").read_text())
+    local = directory / "feed.toml"
+    if local.exists():
+        override = tomllib.loads(local.read_text())
+        if set(override) != {"source"} or override["source"] not in ("demo", *LIMITS):
+            raise ValueError("Check source in etc/feed.toml")
+        cfg.update(override)
+    return cfg
+
+
+cfg = load_config(Path("etc"))
 source = cfg["source"]
 market = source + " " + cfg["symbol"]
 runner_file = Path("etc/runners.toml")
@@ -96,11 +108,37 @@ def insert_candles(db, rows):
     return count
 
 
+def feed_status(db, now):
+    """Report the selected market separately from worker heartbeats."""
+    count, first, last, close = db.execute(
+        """select count(*), min(t), max(t),
+           (select c from candles where market=%s order by t desc limit 1)
+           from candles where market=%s""",
+        (market, market),
+    ).fetchone()
+    age = now - last if last is not None else None
+    return {
+        "market": market,
+        "source": source,
+        "kind": "synthetic" if source == "demo" else "public",
+        "count": count,
+        "first": first,
+        "last": last,
+        "last_close_utc": datetime.fromtimestamp(last, UTC).isoformat()
+        if last
+        else None,
+        "close": close,
+        "age_seconds": age,
+        "fresh": age is not None and 0 <= age <= 180,
+        "missing_minutes": (last - first) // 60 + 1 - count if count else 0,
+    }
+
+
 def ingest(db, now):
+    last = db.execute(
+        "select max(t) from candles where market=%s", (market,)
+    ).fetchone()[0]
     if source == "demo":
-        last = db.execute(
-            "select max(t) from candles where market=%s", (market,)
-        ).fetchone()[0]
         warmup = max((p.lookback for p in configured.values()), default=n)
         rows = (
             demo(t)
@@ -109,7 +147,15 @@ def ingest(db, now):
             )
         )
     else:
-        rows = fetch_closed(source, cfg["symbol"], now)
+        # Fetch a full recent window on startup or after a long outage.
+        # Once caught up, poll for the missing minutes and a small overlap.
+        if last == now:
+            return 0
+        if last is not None and last > now:
+            raise ValueError(f"{market}: future candle; check the system clock")
+        rows = fetch_closed(source, cfg["symbol"], now, last=last)
+        if not rows or rows[-1].t < now - 180:
+            print(f"{market}: no recent closed candles", file=sys.stderr)
     return insert_candles(db, rows)
 
 
@@ -498,6 +544,7 @@ def main():
         choices=[
             "check",
             "listener",
+            "feed",
             "runner",
             "executor",
             "status",
@@ -529,6 +576,8 @@ def main():
 
     a = p.parse_args()
     cmd, name = a.cmd, a.name or "my_first_algo"
+    if cmd == "feed" and a.name:
+        p.error("Use bin/ro-cano feed SOURCE to switch, or feed alone to inspect")
     if cmd in ("pause", "resume") and a.name is None:
         p.error("Specify the strategy to pause or resume")
     if a.all and cmd != "check":
@@ -622,25 +671,17 @@ def main():
                     )
                 )
             return
-        if cmd == "history-status":
-            row = db.execute(
-                """select count(*), min(t), max(t) from candles where market=%s""",
-                (market,),
-            ).fetchone()
-            count, first, last = row
-            print(
-                json.dumps(
-                    {
-                        "market": market,
-                        "count": count,
-                        "first": first,
-                        "last": last,
-                        "missing_minutes": (last - first) // 60 + 1 - count
-                        if count
-                        else 0,
-                    }
-                )
-            )
+        if cmd in ("history-status", "feed"):
+            info = feed_status(db, int(time.time()))
+            if cmd == "feed":
+                info["paper_only"] = True
+                info["lookbacks"] = {
+                    key: settings.lookback
+                    for key, settings in selected(
+                        os.environ.get("STRATEGY", "my_first_algo")
+                    ).items()
+                }
+            print(json.dumps(info))
             return
         if cmd == "cleanup":
             print(
@@ -712,12 +753,23 @@ def main():
             db.close()
             supervise(sessions)
             return
+        if cmd == "listener":
+            kind = (
+                "synthetic" if source == "demo" else "public, no exchange credentials"
+            )
+            print(f"Paper listener: {market} ({kind})", flush=True)
         while True:
             now = int(time.time()) // 60 * 60
             if cmd == "listener":
                 try:
-                    ingest(db, now)
+                    inserted = ingest(db, now)
+                    if inserted:
+                        print(f"{market}: stored {inserted} closed candles", flush=True)
                 except Exception:
+                    print(
+                        f"{market}: feed unavailable; retrying without fallback",
+                        file=sys.stderr,
+                    )
                     traceback.print_exc()
                 time.sleep(20)
             else:

@@ -1,10 +1,10 @@
-# Path to 1.0
+# Paper roadmap
 
 The first hands-on checkpoint is **1.0 in paper mode**. No exchange account
 is needed for development or the acceptance run. Follow the [1.0 walkthrough
 and release checks](acceptance.md). Live trading is not approved by this milestone.
 
-| Milestone | What to verify offline |
+| Milestone | What to verify |
 | --- | --- |
 | 0.9 | Manual submission approvals expire. Stop invalidates previews. Recovery works while stopped. |
 | 0.10 | [Run two paper strategies](runners.md) on the same candles. Wallets, settings and pauses stay independent across restarts. |
@@ -12,6 +12,7 @@ and release checks](acceptance.md). Live trading is not approved by this milesto
 | 0.12 | [Rehearse backup, restore, update checks, rollback and health alerts](maintenance.md) against a disposable database. |
 | 0.13 | [Measure replay time, storage and resource use](performance.md). Tune only measured bottlenecks. |
 | 1.0 | Run the complete paper workflow from a clean installation and an upgrade. Document recovery and outstanding live checks. |
+| 1.1 | Check [public prices and paper fills](operations.md#data) without exchange keys. Compare a chart marker with its ledger row and confirm that changing the market never mixes prices. |
 
 ## Acceptance run for 1.0
 

@@ -13,8 +13,28 @@ case "${1:-}" in
       exit 1
     fi
     exec docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$PWD/algo:/app/algo:ro" -v "$PWD/etc:/app/etc:ro" "$image" "$@";;
+ feed)
+    if [ "$#" -gt 1 ]; then
+      case "$#:$2" in
+        2:kraken|2:bitvavo|2:coinbase|2:demo) ;;
+        *) echo "Usage: bin/ro-cano feed [kraken|bitvavo|coinbase|demo]" >&2; exit 2 ;;
+      esac
+      # Keep the choice out of tracked settings and preserve the original wallets.
+      exec 9>.update.lock
+      flock -n 9 || { echo "An update is in progress" >&2; exit 1; }
+      ./bin/ro-cano check "${STRATEGY:-my_first_algo}" --all
+      tmp=$(mktemp etc/.feed.XXXXXX)
+      trap 'rm -f "$tmp"' EXIT
+      printf 'source = "%s"\n' "$2" > "$tmp"
+      chmod 644 "$tmp"
+      mv -f "$tmp" etc/feed.toml
+      echo "Selected $2 for paper trading. Recreating listener, runner and executor."
+      docker compose up -d --force-recreate --no-deps --no-build listener runner executor
+      echo "Allow time for the first closed candle, then recheck with bin/ro-cano feed."
+      exit 0
+    fi ;;
  history-import) exec docker compose run -T --rm --no-deps runner "$@" ;;
  status|orders|pause|resume|backtest|backtest-compare|cleanup|history-status|history-download) ;;
- *) echo 'Usage: bin/ro-cano console | rehearse [SCENARIO] | recover ID | rehearsals | status | orders [NAME] | pause NAME | resume NAME | check NAME [--it] | check --all | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | history-status | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
+ *) echo 'Usage: bin/ro-cano console | rehearse [SCENARIO] | recover ID | rehearsals | status | orders [NAME] | pause NAME | resume NAME | check NAME [--it] | check --all | backtest NAME [--minutes N] | backtest-compare A,B | cleanup | feed [kraken|bitvavo|coinbase|demo] | history-status | history-download EXCHANGE:PAIR | history-import EXCHANGE:PAIR'; exit 2;;
 esac
 docker compose run --rm --no-deps runner "$@"

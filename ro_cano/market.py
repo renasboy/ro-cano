@@ -31,9 +31,19 @@ def candle(t, values):
     return Candle(t, o, h, low, c, v)
 
 
-def fetch_closed(source, symbol, now):
+def fetch_closed(source, symbol, now, *, last=None):
     """CCXT timestamps denote the OPEN of a candle. Store its CLOSE."""
-    rows = client(source).fetch_ohlcv(symbol, "1m", limit=LIMITS[source])
+    limit = LIMITS[source]
+    options = {}
+    if last is not None:
+        # Keep two overlapping minutes and room for the still-open candle.
+        needed = (now - last) // 60 + 3
+        if needed < limit:
+            limit = needed
+            options["since"] = (last - 120) * 1000
+            if source != "kraken":
+                options["params"] = {"until": now * 1000}
+    rows = client(source).fetch_ohlcv(symbol, "1m", limit=limit, **options)
     return normalize_closed(rows, now)
 
 

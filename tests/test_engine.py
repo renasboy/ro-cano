@@ -1,6 +1,7 @@
 import os
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import psycopg
 
@@ -56,6 +57,8 @@ class Engine(unittest.TestCase):
         self.assertEqual(prices, [bars[-3].close, bars[-2].close])
 
     @unittest.skipUnless(os.getenv("TEST_DSN"), "requires disposable PostgreSQL")
+    @patch.object(app, "source", "demo")
+    @patch.object(app, "market", "demo BTC/EUR")
     def test_db(self):
         with psycopg.connect(os.environ["TEST_DSN"], autocommit=True) as db:
             db.execute("create temp table probe(x int)")

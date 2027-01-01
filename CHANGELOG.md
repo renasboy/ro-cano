@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 · 2027-01-01
+
+- Default to public Kraken BTC/EUR with a 180-minute single-runner lookback.
+  Switch to Bitvavo, Coinbase or synthetic demo via `bin/ro-cano feed SOURCE`.
+  Inspect freshness without a source argument. No private API or order path.
+- Poll only missing minutes plus overlap after the initial fetch. Never
+  substitute synthetic candles on a failed public feed.
+- Plot green paper buys and red paper sells at their stored execution price
+  and minute, with market and session selectors. No new database tables.
+- The framework revision changes. Back up before upgrading; old paper
+  records remain separate. See the [operator guide](docs/operations.md#data).
+
 ## 1.0.0 · 2026-12-27
 
 - Added [paper acceptance](docs/acceptance.md) and a read-only

@@ -1,0 +1,281 @@
+"""Offline checks for public endpoints, feed selection and the Grafana overlay."""
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+from urllib.parse import urlsplit
+
+import psycopg
+
+from ro_cano import app, market
+
+T = 1800000000
+SYMBOL = "BTC/EUR"
+DASHBOARD = Path("grafana/json/overview.json")
+
+
+class Feed(unittest.TestCase):
+    def test_local_source_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / "ro-cano.toml").write_text('source="demo"\ncapital=1500')
+            self.assertEqual(app.load_config(directory)["source"], "demo")
+            local = directory / "feed.toml"
+            local.write_text('source="bitvavo"')
+            self.assertEqual(
+                app.load_config(directory), dict(source="bitvavo", capital=1500)
+            )
+            for invalid in ('source="live"', 'source="demo"\ncapital=10', 'apiKey="x"'):
+                local.write_text(invalid)
+                with self.assertRaises(ValueError):
+                    app.load_config(directory)
+
+    def test_public_transport_without_credentials(self):
+        # Exercise the actual pinned CCXT adapters but intercept the HTTP request.
+        paths = {
+            "kraken": "/0/public/OHLC",
+            "bitvavo": "/v2/BTC-EUR/candles",
+            "coinbase": "/api/v3/brokerage/market/products/BTC-EUR/candles",
+        }
+        for source, path in paths.items():
+            with self.subTest(source=source):
+                market.client.cache_clear()
+                self.addCleanup(market.client.cache_clear)
+                client = market.client(source)
+                client.set_markets(
+                    [
+                        dict(
+                            id="XXBTZEUR" if source == "kraken" else "BTC-EUR",
+                            symbol=SYMBOL,
+                            spot=True,
+                            base="BTC",
+                            quote="EUR",
+                            type="spot",
+                        )
+                    ]
+                )
+                self.assertFalse(client.apiKey or client.secret)
+                response = {
+                    "kraken": {
+                        "result": {
+                            "XXBTZEUR": [[T, "100", "101", "99", "100", "100", "1", 1]]
+                        }
+                    },
+                    "bitvavo": [[T * 1000, "100", "101", "99", "100", "1"]],
+                    "coinbase": {
+                        "candles": [
+                            dict(
+                                start=str(T),
+                                open="100",
+                                high="101",
+                                low="99",
+                                close="100",
+                                volume="1",
+                            )
+                        ]
+                    },
+                }[source]
+                with patch.object(client, "fetch", return_value=response) as http:
+                    bars = market.fetch_closed(source, SYMBOL, T + 60, last=T)
+                    self.assertEqual([b.t for b in bars], [T + 60])
+                    url, method, headers, body = http.call_args.args
+                    self.assertEqual((method, urlsplit(url).path), ("GET", path))
+                    self.assertFalse(headers or body)
+
+    def test_listener_bootstrap_retries_and_no_demo_fallback(self):
+        db = Mock()
+        db.execute.return_value.fetchone.return_value = (None,)
+        with (
+            patch.object(app, "source", "kraken"),
+            patch.object(app, "market", "kraken BTC/EUR"),
+            patch.object(app, "demo") as demo,
+            patch.object(app, "insert_candles") as insert,
+            patch.object(market, "client") as client,
+        ):
+            fetch = client.return_value.fetch_ohlcv
+            fetch.return_value = [
+                [(T - 60) * 1000, 100, 101, 99, 100, 1],
+                [T * 1000, 100, 101, 99, 101, 1],
+            ]
+            app.ingest(db, T)
+            fetch.assert_called_once_with(SYMBOL, "1m", limit=720)
+            self.assertEqual([b.t for b in insert.call_args.args[1]], [T])
+            db.execute.return_value.fetchone.return_value = (T,)
+            self.assertEqual(app.ingest(db, T), 0)
+            self.assertEqual(fetch.call_count, 1)
+            app.ingest(db, T + 60)
+            fetch.assert_called_with(SYMBOL, "1m", limit=4, since=(T - 120) * 1000)
+            self.assertEqual([b.t for b in insert.call_args.args[1]], [T, T + 60])
+            fetch.side_effect = TimeoutError
+            with self.assertRaises(TimeoutError):
+                app.ingest(db, T + 120)
+            self.assertEqual(insert.call_count, 2)
+            demo.assert_not_called()
+
+    def test_freshness(self):
+        db = Mock()
+        with patch.object(app, "source", "demo"):
+            for last, fresh in [
+                (None, False),
+                (T, True),
+                (T - 181, False),
+                (T + 60, False),
+            ]:
+                db.execute.return_value.fetchone.return_value = (
+                    1 if last else 0,
+                    last,
+                    last,
+                    100 if last else None,
+                )
+                info = app.feed_status(db, T)
+                self.assertEqual(info["kind"], "synthetic")
+                self.assertEqual(info["fresh"], fresh)
+
+    @unittest.skipUnless(
+        shutil.which("flock") and Path("bin/ro-cano").exists(), "host shell"
+    )
+    def test_switch_only_recreates_paper_services(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "etc").mkdir()
+            (root / "bin").mkdir()
+            shutil.copy("bin/ro-cano", root / "bin/ro-cano")
+            docker = root / "docker"
+            docker.write_text(
+                '#!/bin/sh\necho "$*" >> calls\n'
+                'if [ "$*" = "compose config --images" ]; then echo ro-cano:1.1.0; fi\n'
+                'if [ "$1" = "run" ] && [ -f fail ]; then exit 1; fi\n'
+            )
+            docker.chmod(0o755)
+            env = dict(os.environ, PATH=tmp + os.pathsep + os.environ["PATH"])
+
+            def switch(name):
+                return subprocess.run(
+                    ["bin/ro-cano", "feed", name],
+                    cwd=root,
+                    env=env,
+                    capture_output=True,
+                )
+
+            self.assertNotEqual(switch("live").returncode, 0)
+            self.assertFalse((root / "calls").exists())
+            (root / "fail").touch()
+            self.assertNotEqual(switch("demo").returncode, 0)
+            self.assertFalse((root / "etc/feed.toml").exists())
+            (root / "fail").unlink()
+            self.assertEqual(switch("coinbase").returncode, 0)
+            self.assertEqual(
+                (root / "etc/feed.toml").read_text(), 'source = "coinbase"\n'
+            )
+            self.assertEqual(
+                (root / "calls").read_text().splitlines()[-1],
+                "compose up -d --force-recreate --no-deps --no-build listener runner executor",
+            )
+
+
+def dashboard():
+    return json.loads(DASHBOARD.read_text())
+
+
+class Dashboard(unittest.TestCase):
+    @unittest.skipUnless(DASHBOARD.exists(), "requires provisioned dashboard")
+    def test_marker_styles(self):
+        panel = dashboard()["panels"][0]
+        self.assertEqual(panel["id"], 2)
+        self.assertEqual(
+            panel["fieldConfig"]["defaults"]["custom"]["showPoints"], "never"
+        )
+        for override, side, color in zip(
+            panel["fieldConfig"]["overrides"],
+            ("buy", "sell"),
+            ("#29A634", "#E02F44"),
+            strict=True,
+        ):
+            self.assertIn(side, override["matcher"]["options"])
+            props = {p["id"]: p["value"] for p in override["properties"]}
+            self.assertEqual(props["color"]["fixedColor"], color)
+            self.assertEqual(props["custom.lineWidth"], 0)
+            self.assertEqual(props["custom.showPoints"], "always")
+
+    @unittest.skipUnless(
+        os.getenv("TEST_DSN") and DASHBOARD.exists(),
+        "requires PostgreSQL and dashboard",
+    )
+    def test_exchange_isolation_and_filled_orders(self):
+        with psycopg.connect(os.environ["TEST_DSN"], autocommit=True) as db:
+            db.execute("create temp table probe(x int)")
+            db.execute("set search_path to pg_temp")
+            for path in ("schema.sql", "migrations/004.sql", "migrations/009.sql"):
+                db.execute(Path("deploy", path).read_text())
+            with (
+                patch.object(app, "market", "kraken BTC/EUR"),
+                patch.object(app, "source", "kraken"),
+                patch.object(app, "configured", {}),
+            ):
+                bars = [
+                    market.candle(T - 60 * i, [100, 101, 99, 100, 1])
+                    for i in range(app.n)
+                ]
+                app.insert_candles(db, bars)
+                sid = app.session(db, "example", "a")
+                app.run(db, sid, lambda b: b.buy(), T)
+                app.insert_candles(db, [market.candle(T + 60, [101, 103, 99, 102, 1])])
+                app.execute(db, T + 60)
+                app.run(db, sid, lambda b: b.sell(), T + 60)
+                app.insert_candles(db, [market.candle(T + 120, [102, 103, 99, 101, 1])])
+                app.execute(db, T + 120)
+                app.run(db, sid, lambda b: b.buy(), T + 120)
+                app.run(db, app.session(db, "peer", "a"), lambda b: b.hold(), T + 120)
+                db.execute(
+                    "insert into candles values('demo BTC/EUR',%s,1,1,1,1,1)", (T,)
+                )
+                self.assertEqual(app.feed_status(db, T + 120)["close"], 101)
+                config = dashboard()
+                markets, sessions = config["templating"]["list"]
+                self.assertEqual(
+                    db.execute(markets["query"]).fetchone()[0], "kraken BTC/EUR"
+                )
+                choices = db.execute(
+                    sessions["query"].replace("${market:sqlstring}", "'kraken BTC/EUR'")
+                ).fetchall()
+                self.assertEqual(
+                    [row[1] for row in choices], ["all", str(sid + 1), str(sid)]
+                )
+                prices, fills = config["panels"][0]["targets"]
+
+                def query(target, session="all"):
+                    sql = (
+                        target["rawSql"]
+                        .replace("${market:sqlstring}", "'kraken BTC/EUR'")
+                        .replace("${session:sqlstring}", "'" + str(session) + "'")
+                    )
+                    sql = sql.replace(
+                        "$__unixEpochFilter(t)", f"t between {T} and {T + 120}"
+                    ).replace(
+                        "$__unixEpochFilter(p.execution_t)",
+                        f"p.execution_t between {T} and {T + 120}",
+                    )
+                    return db.execute(sql).fetchall()
+
+                self.assertEqual([r[1] for r in query(prices)], [100, 102, 101])
+                rows = query(fills, sid)
+                self.assertEqual(len(rows), 2)
+                self.assertEqual(
+                    [int(r[0].timestamp()) for r in rows], [T + 60, T + 120]
+                )
+                self.assertEqual([r[2].split()[1] for r in rows], ["buy", "sell"])
+                self.assertEqual(
+                    [r[1] for r in rows],
+                    [
+                        r[0]
+                        for r in db.execute(
+                            "select price from paper_orders where state='filled' order by execution_t"
+                        )
+                    ],
+                )
+                self.assertEqual(query(fills, sid + 1), [])

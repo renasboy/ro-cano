@@ -144,3 +144,12 @@
 35. Record read-only evidence for the two-example demo. Check the execution
     guard through its own role, not the paper worker. This is a point-in-time
     check, not an authorization to trade or a substitute for recovery drills.
+
+## 1.1.0
+
+36. Default to public Kraken BTC/EUR. Keep the synthetic feed explicit.
+    Select one feed for the three paper services. No keys, no automatic
+    fallback and no transfer of balances between markets.
+37. Plot filled paper orders from the ledger, not strategy signals. Use
+    the execution candle's close timestamp and the simulated fill price.
+    A dashboard filter must never change the listener or the executor.

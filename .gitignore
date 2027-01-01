@@ -13,6 +13,7 @@ execution.toml
 .reviews/
 
 etc/runners.toml
+etc/feed.toml
 
 .health.lock
 .health-state*

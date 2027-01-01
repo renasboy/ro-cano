@@ -67,17 +67,43 @@ tested logical restore because of locale and collation compatibility.
 
 ## Data
 
-Public market data (paper only) is available through CCXT. Set
-source = "kraken", "bitvavo" or "coinbase" and symbol = "BTC/EUR" in
-etc/ro-cano.toml. For my_first_algo set lookback = 180. Then run
-`docker compose up -d --force-recreate listener runner executor`.
-No exchange API keys are required for these public requests. The adapters
-have unit tests against the CCXT contract; actual endpoint connectivity
-and pair availability on your server still need verification.
+The listener polls public one-minute candles. It makes outbound HTTPS requests,
+but does not log in, send orders or need API credentials. The executor uses
+only the local paper ledger. The separate manual execution tool is not part
+of this workflow.
+
+After setup, choose a feed with `./bin/ro-cano feed kraken`, replacing `kraken`
+with `bitvavo`, `coinbase` or `demo` as desired. The command checks the paper
+strategies, writes a local `etc/feed.toml` and recreates listener, runner and
+executor. This override takes precedence over `source` in `etc/ro-cano.toml`.
+Back up the override. To remove it, delete that file and recreate the three
+services with `docker compose up -d --force-recreate --no-deps listener runner executor`.
+The pair is still configured by `symbol` in `etc/ro-cano.toml`.
+Check that the exchange lists the pair. If a restart fails, check the selected
+source and rerun the command. Do not mix workers on different feeds.
+
+Each market has its own candles and sessions. Switching exchanges does not
+transfer a wallet or a pending order. An earlier session may remain listed
+with an old heartbeat. On return, a matching revision can resume it, and
+missed execution minutes expire. Check the market and session ID before
+interpreting the ledger.
+
+```sh
+./bin/ro-cano feed
+docker compose logs --tail=40 listener
+./bin/ro-cano orders my_first_algo
+```
+
+With no argument, `feed` only reads the configured market's PostgreSQL data.
+Check `kind`, `close`, `last_close_utc`, `age_seconds` and `fresh`. A close
+older than three minutes or a future timestamp is flagged. Recheck after a
+minute to confirm the timestamp advances. If it does not, inspect listener
+logs, DNS, outbound HTTPS, pair availability and clock synchronization.
+Exchange failures never substitute demo prices.
 
 | Feed | Recent candle request limit |
 |---|---:|
-| Kraken | 720 (rolling limit, includes current candle) |
+| Kraken | 720 (CCXT request limit; ignore the open candle) |
 | Bitvavo | 1440 |
 | Coinbase Advanced | 300 (CCXT limit) |
 
@@ -86,13 +112,37 @@ Sources: [Kraken OHLC API](https://docs.kraken.com/api-reference/market-data/get
 [Coinbase public candles](https://docs.cdp.coinbase.com/api-reference/advanced-trade-api/rest-api/public/get-public-product-candles).
 CCXT provides open timestamps; storage uses close timestamps. Open candles are
 ignored. Some markets omit minutes without trades. Gaps stop trading; no
-fabricated volume or price interpolation. The feed polls every 20 seconds.
+fabricated volume or price interpolation. The listener checks every 20 seconds. It skips a
+minute already stored and requests a short overlap on subsequent polls.
 Keep the host clock synced. Demo is synthetic and stored separately.
 
 Run `./bin/ro-cano history-status` to see bounds, count and missing minutes.
 Unix timestamps are UTC seconds. Grafana's Market data coverage panel shows
-freshness by feed. The weekly example needs 10080 contiguous candles.
+freshness by feed. The default strategy expects 180
+contiguous closes. For Coinbase,
+use `--minutes 90` for the first backtest, or wait for more data. The weekly
+strategy needs 10080 contiguous candles, not just the first public response.
 For monthly helpers use 43200 and at least 31 days of retention.
+
+### Read the price chart
+
+Select the market at the top of the Ro Cano dashboard. The selector only
+shows stored feeds, not a list of exchanges to activate. The newest worker
+heartbeat sorts first. A synthetic feed is labeled explicitly. Use **Paper
+session** to isolate one strategy and wallet, or **All sessions** to see
+historical fills on the selected market. The price line is independent of
+the session selection. If a saved link points to a different market, switch
+it manually.
+
+The blue line shows one-minute closes. Green buys and red sells are **only
+filled paper orders**. The dot uses the ledger's `execution_t` and `price`.
+The simulation uses the next candle's open with modeled slippage; the
+timestamp is that candle's close, when the result becomes available. A dot
+can therefore sit above or below the close line. Compare it with the paper
+ledger, not the decision timestamp. Holds, pending, expired, cancelled or
+rejected orders, backtests, rehearsals and real orders never add dots.
+A strategy can hold for a long time. Try a wider time range before assuming
+an empty overlay is an error.
 
 ### Historical data import
 
@@ -107,7 +157,7 @@ close_time,open,high,low,close,volume
 1767225720,80050,80150,80020,80110,0.15
 ```
 
-Set the source and symbol in etc/ro-cano.toml, then import into that market
+Select the market as above, then import into that market
 with explicit confirmation of the destination (here Kraken BTC/EUR).
 
 ```sh
@@ -125,7 +175,7 @@ during a listener outage.
 ### Historical download
 
 Bitvavo and Coinbase support bounded paginated public requests. After selecting
-the matching market in etc/ro-cano.toml, run for example:
+the matching market, run for example:
 
 ```sh
 ./bin/ro-cano history-download bitvavo:BTC/EUR --start 2026-10-01 --end 2026-10-08

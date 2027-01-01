@@ -14,6 +14,7 @@ project name, volumes and ports would overlap.
 ```sh
 git clone https://github.com/renasboy/ro-cano.git
 cd ro-cano
+printf 'source = "demo"\n' > etc/feed.toml  # 1.1+; keep the disposable run offline
 cp etc/runners.example.toml etc/runners.toml
 ./bin/setup
 ./bin/execution status
@@ -75,13 +76,15 @@ the second recovery must not apply another fill.
 ./bin/maintenance storage
 ```
 
-For an existing **0.13.0** demo, back up first and record `./bin/ro-cano status`.
+For the historical **0.13.0 → 1.0.0** test only, back up first and record `./bin/ro-cano status`.
 Keep the existing roster, strategies, .env and database volume. Run
 `git pull --ff-only` and `./bin/setup`. Compare session IDs, revisions,
 settings, wallets and pauses. A running strategy can settle a new paper fill
 during this interval. Do not replace a single-runner configuration just to
 pass the two-runner check. Exercise [update and rollback](maintenance.md#update-and-rollback-rehearsal)
 on a separate disposable single-runner copy.
+
+For 1.1.0, follow the [upgrade notes](../README.md#upgrade-to-110) instead.
 
 ## What was verified for 1.0.0
 

@@ -1,6 +1,6 @@
 import os
 import unittest
-from dataclasses import astuple
+from dataclasses import astuple, replace
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,6 +28,8 @@ def sample():
 
 
 class Review(unittest.TestCase):
+    @patch.object(app, "default", replace(app.default, lookback=10080))
+    @patch.object(app, "n", 10080)
     def test_comparison_uses_the_same_closed_window(self):
         active, raw = sample()
         first = review.evaluate(raw, active["strategy"])

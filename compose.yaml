@@ -1,6 +1,6 @@
 name: ro-cano
 x-app: &app
-  image: ro-cano:1.0.0
+  image: ro-cano:1.1.0
   build: .
   restart: unless-stopped
   depends_on:
@@ -69,7 +69,7 @@ services:
       TELEGRAM_CHAT: ${TELEGRAM_CHAT:-}
   console:
     profiles: [console]
-    image: ro-cano:1.0.0
+    image: ro-cano:1.1.0
     entrypoint: [python, -m, ro_cano.console, "--container"]
     read_only: true
     cap_drop: [ALL]
@@ -83,7 +83,7 @@ services:
       PGPASSWORD: ${CONSOLE_PASSWORD:?run bin/setup}
   rehearsal:
     profiles: [rehearsal]
-    image: ro-cano:1.0.0
+    image: ro-cano:1.1.0
     entrypoint: [python, -m, ro_cano.rehearsal]
     read_only: true
     cap_drop: [ALL]
@@ -92,7 +92,7 @@ services:
     logging: *logs
   account:
     profiles: [account]
-    image: ro-cano:1.0.0
+    image: ro-cano:1.1.0
     entrypoint: [python, -m, ro_cano.account]
     read_only: true
     stdin_open: true
@@ -108,7 +108,7 @@ services:
     # No mounts, algorithm code, paper configuration or exchange secrets.
   execution:
     profiles: [execution]
-    image: ro-cano:1.0.0
+    image: ro-cano:1.1.0
     entrypoint: [python, -m, ro_cano.execution]
     read_only: true
     stdin_open: true

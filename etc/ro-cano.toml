@@ -1,7 +1,7 @@
-source = "demo" # demo or kraken
+source = "kraken" # kraken, bitvavo, coinbase, or demo (synthetic)
 symbol = "BTC/EUR"
 capital = 1000.0
 fee = 0.004
-lookback = 10080
+lookback = 180 # my_first_algo; use 10080 for the weekly example
 retention_days = 1825
 minimum_value = 5.0

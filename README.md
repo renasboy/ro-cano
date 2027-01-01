@@ -1,12 +1,13 @@
-# Ro Cano · v1.0.0
+# Ro Cano · v1.1.0
 
 A paper trading lab for one-minute BTC/EUR strategies. Run one or more
 strategies, replay a period and inspect decisions in Grafana. Optional read-only
 account checks are separate from paper trading. The optional Kraken execution tool is
 manual and disabled by default. No strategy can trade live.
 
-For the first hands-on test with two strategies, follow the [1.0 paper walkthrough](docs/acceptance.md).
-The commands below start a single strategy.
+The default feed is **Kraken BTC/EUR**, using its public API. The price is
+real; the orders and balances are simulated. No exchange account or key is
+needed. For a fully offline market simulation, use the [demo walkthrough](docs/acceptance.md).
 
 ## First run on Debian amd64
 
@@ -18,15 +19,30 @@ Run from your chosen installation directory with umask 022.
 git clone https://github.com/renasboy/ro-cano.git
 cd ro-cano
 ./bin/setup
+./bin/ro-cano feed
 ./bin/ro-cano status
-./bin/ro-cano backtest my_first_algo --minutes 300
 ```
 
 Setup clones the companion repository into ignored algo/, checks its Git tree,
 generates .env, builds the worker, lints and runs unit tests before starting
-Postgres, Grafana, listener, runner and executor. Allow a minute for data.
-Demo prices are synthetic. Expect one new decision per minute. Paper fills
-appear once the next candle closes. A hold or an empty chart at startup is normal.
+Postgres, Grafana, listener, runner and executor. Allow a minute for the first
+closed candle. The feed command prints the latest price and age, not a quote
+from an open candle. A fresh worker may still be waiting for enough history.
+
+To switch feeds after setup, use **one** of these commands:
+
+```sh
+./bin/ro-cano feed bitvavo
+./bin/ro-cano feed coinbase
+./bin/ro-cano feed kraken
+./bin/ro-cano feed demo  # synthetic prices only
+```
+
+This saves the choice in ignored `etc/feed.toml` and recreates only the three
+paper services. See [market selection and troubleshooting](docs/operations.md#data).
+The Grafana **Market** selector changes the view only. In the first chart,
+green dots are filled paper buys and red dots are filled paper sells. No
+dots are expected while the strategy holds. See the [paper ledger](docs/operations.md#paper-execution-and-backtesting).
 
 Open http://localhost:3300/grafana/ with admin and the value printed by
 `grep '^GRAFANA_PASSWORD=' .env`. For a remote server use an SSH tunnel
@@ -36,7 +52,26 @@ For the existing HTTPS site follow [operations](docs/operations.md).
 For optional local controls, run `./bin/ro-cano console` and follow the
 [private console guide](docs/console.md). No exchange keys are needed.
 
-## Upgrade from 0.1.0–0.13.0
+## Upgrade to 1.1.0
+
+Back up the database and settings. Review local edits to `etc/ro-cano.toml`
+before pulling; the template now selects Kraken and a 180-minute lookback
+for `my_first_algo`. Preserve any custom lookbacks. For the weekly example
+use 10080, or the [two-runner configuration](docs/runners.md). To retain
+demo mode, create `etc/feed.toml` with `source = "demo"` before setup.
+The new code changes the paper revision. Expect a new wallet; old sessions,
+orders and candles remain in the database. A switch back to a matching
+market and revision can resume that market's wallet. No schema change
+beyond 009 is required.
+
+```sh
+git pull --ff-only
+./bin/setup
+./bin/ro-cano feed
+./bin/ro-cano status
+```
+
+## Upgrade notes for older installations
 
 Review local changes first. If you installed the previous PostgreSQL Debian
 image, use the [clean reinstall instructions](docs/operations.md#clean-reinstall-from-the-previous-debian-database-image)
@@ -44,15 +79,8 @@ for the disposable preview. Otherwise normal upgrades preserve the named volumes
 An upgrade that changes the paper revision starts a fresh session and retains prior
 sessions. The v0.13.0 engine changed the revision. **Upgrading from v0.13.0 to v1.0.0
 preserves the paper wallets and pauses** if the strategies and settings stay unchanged.
-Back up before upgrading. Setup applies migrations 004–009 and the restricted
+Setup applies migrations 004–009 and the restricted
 console role before starting services.
-
-```sh
-git pull --ff-only
-./bin/setup
-./bin/ro-cano history-status
-./bin/ro-cano status
-```
 
 algorithms.lock pins the initial strategy tree. For a deliberately reviewed paper
 strategy update, use RO_CANO_ALLOW_COMPATIBLE_ALGOS=true ./bin/setup to

@@ -73,7 +73,7 @@ def evaluate(raw, name):
     ):
         raise ValueError("Snapshot and configuration disagree")
     revision = app.revision(name)
-    metrics = app.backtest(app.load(name), bars)
+    metrics = app.backtest(app.load(name), bars, settings=app.default)
     return dict(
         strategy=name,
         revision=revision,

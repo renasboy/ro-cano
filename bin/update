@@ -96,6 +96,7 @@ archive() {
 }
 archive candidate "$target"
 sandbox=(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 -v "$PWD/etc/ro-cano.toml:/app/etc/ro-cano.toml:ro")
+if [[ -f etc/feed.toml ]]; then sandbox+=(-v "$PWD/etc/feed.toml:/app/etc/feed.toml:ro"); fi
 candidate=("${sandbox[@]}" -v "$tmp/candidate:/app/algo:ro")
 "${candidate[@]}" --entrypoint ruff "$image" check algo ro_cano tests
 timeout 90 "${candidate[@]}" "$image" check "$strategy"

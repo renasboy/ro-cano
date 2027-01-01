@@ -10,12 +10,140 @@
   },
   "panels": [
     {
-      "id": 1,
-      "title": "Sessions \u00b7 simulated funds only",
-      "type": "table",
+      "id": 2,
+      "title": "${market:text} \u00b7 1 minute close & paper fills",
+      "type": "timeseries",
       "gridPos": {
         "x": 0,
         "y": 0,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "postgres",
+        "uid": "rocpg"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(t) as time, c as \"Close\" from candles where market = ${market:sqlstring} and $__unixEpochFilter(t) order by t",
+          "format": "time_series",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        },
+        {
+          "refId": "B",
+          "rawQuery": true,
+          "rawSql": "select to_timestamp(p.execution_t) as time, p.price as price, 'Paper ' || p.side || ' \u00b7 ' || s.strategy || ' #' || s.id as metric from paper_orders p join sessions s on s.id=p.session_id where s.market = ${market:sqlstring} and (${session:sqlstring} = 'all' or s.id::text = ${session:sqlstring}) and p.state='filled' and $__unixEpochFilter(p.execution_t) order by p.execution_t, s.id",
+          "format": "time_series",
+          "datasource": {
+            "type": "postgres",
+            "uid": "rocpg"
+          }
+        }
+      ],
+      "description": "Price is the last closed minute. Green = paper buy, red = paper sell. Each dot is the simulated fill price (including slippage) at the close of its execution minute, not a live order. The paper session filter affects fills, not prices.",
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#5794F2"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 90000,
+            "fillOpacity": 0
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Paper buy \u00b7 "
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#29A634"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 9
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "Paper sell \u00b7 "
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E02F44"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              },
+              {
+                "id": "custom.pointSize",
+                "value": 9
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 1,
+      "title": "Active paper sessions \u00b7 all markets",
+      "type": "table",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
         "w": 24,
         "h": 5
       },
@@ -27,35 +155,8 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select id, market, strategy, paused, pause_reason, side, round(equity::numeric,2) as equity, round((wallet->>'fees_paid')::numeric,2) as fees, round((wallet->>'realized_profit')::numeric,2) as realized_profit, reason, left(revision,10) as revision from status",
+          "rawSql": "select id, market, strategy, worker_seen_at as last_heartbeat, paused, pause_reason, side, round(equity::numeric,2) as equity, round((wallet->>'fees_paid')::numeric,2) as fees, round((wallet->>'realized_profit')::numeric,2) as realized_profit, reason, left(revision,10) as revision from status join (select id,worker_seen_at from sessions) workers using (id) order by worker_seen_at desc nulls last",
           "format": "table",
-          "datasource": {
-            "type": "postgres",
-            "uid": "rocpg"
-          }
-        }
-      ]
-    },
-    {
-      "id": 2,
-      "title": "Market \u00b7 1 minute close",
-      "type": "timeseries",
-      "gridPos": {
-        "x": 0,
-        "y": 5,
-        "w": 12,
-        "h": 8
-      },
-      "datasource": {
-        "type": "postgres",
-        "uid": "rocpg"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "rawQuery": true,
-          "rawSql": "select to_timestamp(t) as time, c as price, market as metric from candles where $__unixEpochFilter(t) order by t",
-          "format": "time_series",
           "datasource": {
             "type": "postgres",
             "uid": "rocpg"
@@ -68,9 +169,9 @@
       "title": "Paper equity",
       "type": "timeseries",
       "gridPos": {
-        "x": 12,
-        "y": 5,
-        "w": 12,
+        "x": 0,
+        "y": 9,
+        "w": 24,
         "h": 8
       },
       "datasource": {
@@ -81,7 +182,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select to_timestamp(t) as time, equity, strategy || ' #' || id as metric from decisions join sessions on id=session_id where active and $__unixEpochFilter(t) order by t",
+          "rawSql": "select to_timestamp(t) as time, equity, strategy || ' #' || id as metric from decisions join sessions on id=session_id where market = ${market:sqlstring} and (${session:sqlstring} = 'all' or id::text = ${session:sqlstring}) and $__unixEpochFilter(t) order by t, id",
           "format": "time_series",
           "datasource": {
             "type": "postgres",
@@ -96,7 +197,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 25,
         "w": 12,
         "h": 8
       },
@@ -108,7 +209,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select to_timestamp(t) as time, rsi, strategy as metric from decisions join sessions on id=session_id where active and $__unixEpochFilter(t) order by t",
+          "rawSql": "select to_timestamp(t) as time, rsi, strategy || ' #' || id as metric from decisions join sessions on id=session_id where market = ${market:sqlstring} and (${session:sqlstring} = 'all' or id::text = ${session:sqlstring}) and $__unixEpochFilter(t) order by t, id",
           "format": "time_series",
           "datasource": {
             "type": "postgres",
@@ -123,7 +224,7 @@
       "type": "timeseries",
       "gridPos": {
         "x": 12,
-        "y": 13,
+        "y": 25,
         "w": 12,
         "h": 8
       },
@@ -135,7 +236,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select to_timestamp(t) as time, histogram, strategy as metric from decisions join sessions on id=session_id where active and $__unixEpochFilter(t) order by t",
+          "rawSql": "select to_timestamp(t) as time, histogram, strategy || ' #' || id as metric from decisions join sessions on id=session_id where market = ${market:sqlstring} and (${session:sqlstring} = 'all' or id::text = ${session:sqlstring}) and $__unixEpochFilter(t) order by t, id",
           "format": "time_series",
           "datasource": {
             "type": "postgres",
@@ -150,7 +251,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 33,
         "w": 12,
         "h": 8
       },
@@ -162,7 +263,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select to_timestamp(t) as time, session_id, side, reason, processed, filled from decisions order by t desc limit 30",
+          "rawSql": "select to_timestamp(t) as time, session_id, side, reason, processed, filled from decisions join sessions on id=session_id where market = ${market:sqlstring} and (${session:sqlstring} = 'all' or id::text = ${session:sqlstring}) order by t desc limit 30",
           "format": "table",
           "datasource": {
             "type": "postgres",
@@ -177,7 +278,7 @@
       "type": "table",
       "gridPos": {
         "x": 12,
-        "y": 21,
+        "y": 33,
         "w": 12,
         "h": 8
       },
@@ -189,7 +290,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select created,market,strategy,left(revision,10) as revision,(result->>'equity')::numeric as equity,(result->>'liquidation_value')::numeric as liquidation_value,(result->>'net_return_pct')::numeric as return_pct,(result->>'fees_paid')::numeric as fees,(result->>'drawdown_pct')::numeric as drawdown_pct,(result->>'buy_hold')::numeric as buy_hold,(result->>'fills')::int as fills,(result->>'slippage_bps')::numeric as slippage_bps from reports order by created desc limit 30",
+          "rawSql": "select created,market,strategy,left(revision,10) as revision,(result->>'equity')::numeric as equity,(result->>'liquidation_value')::numeric as liquidation_value,(result->>'net_return_pct')::numeric as return_pct,(result->>'fees_paid')::numeric as fees,(result->>'drawdown_pct')::numeric as drawdown_pct,(result->>'buy_hold')::numeric as buy_hold,(result->>'fills')::int as fills,(result->>'slippage_bps')::numeric as slippage_bps from reports where market = ${market:sqlstring} order by created desc limit 30",
           "format": "table",
           "datasource": {
             "type": "postgres",
@@ -204,7 +305,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 29,
+        "y": 41,
         "w": 24,
         "h": 6
       },
@@ -216,7 +317,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select market, count(*) as candles, to_timestamp(min(t)) as first_close, to_timestamp(max(t)) as last_close, extract(epoch from now())::bigint-max(t) as age_seconds, (max(t)-min(t))/60+1-count(*) as missing_minutes from candles group by market order by market",
+          "rawSql": "select market, case when market like 'demo %' then 'synthetic' else 'public / imported' end as source, case when extract(epoch from now())-max(t) between 0 and 180 then 'fresh' else 'check feed' end as freshness, count(*) as candles, to_timestamp(min(t)) as first_close, to_timestamp(max(t)) as last_close, extract(epoch from now())::bigint-max(t) as age_seconds, (max(t)-min(t))/60+1-count(*) as missing_minutes from candles group by market order by max(t) desc",
           "format": "table",
           "datasource": {
             "type": "postgres",
@@ -231,7 +332,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 35,
+        "y": 47,
         "w": 24,
         "h": 9
       },
@@ -243,7 +344,7 @@
         {
           "refId": "A",
           "rawQuery": true,
-          "rawSql": "select to_timestamp(p.decision_t) as decision_time,s.strategy,s.market,p.side,p.state,p.reason,to_timestamp(p.execution_t) as execution_time,p.price,p.amount,p.notional,p.fee,p.realized from paper_orders p join sessions s on s.id=p.session_id order by p.decision_t desc limit 100",
+          "rawSql": "select to_timestamp(p.decision_t) as decision_time,s.strategy,s.market,p.side,p.state,p.reason,to_timestamp(p.execution_t) as execution_time,p.price,p.amount,p.notional,p.fee,p.realized from paper_orders p join sessions s on s.id=p.session_id where s.market = ${market:sqlstring} and (${session:sqlstring} = 'all' or s.id::text = ${session:sqlstring}) order by p.decision_t desc limit 100",
           "format": "table",
           "datasource": {
             "type": "postgres",
@@ -258,7 +359,7 @@
       "type": "table",
       "gridPos": {
         "x": 0,
-        "y": 44,
+        "y": 56,
         "w": 24,
         "h": 7
       },
@@ -279,5 +380,43 @@
         }
       ]
     }
-  ]
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "market",
+        "label": "Market",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "rocpg"
+        },
+        "query": "select market as __value, market || case when market like 'demo %' then ' (synthetic)' else ' (public / imported)' end as __text from (select market, max(worker_seen_at) as seen from sessions where active group by market union all select distinct market, null::timestamptz from candles) feeds group by market order by max(seen) desc nulls last, market",
+        "definition": "select market as __value, market || case when market like 'demo %' then ' (synthetic)' else ' (public / imported)' end as __text from (select market, max(worker_seen_at) as seen from sessions where active group by market union all select distinct market, null::timestamptz from candles) feeds group by market order by max(seen) desc nulls last, market",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "options": []
+      },
+      {
+        "name": "session",
+        "label": "Paper session",
+        "type": "query",
+        "datasource": {
+          "type": "postgres",
+          "uid": "rocpg"
+        },
+        "query": "select 'All sessions' as __text, 'all' as __value union all (select strategy || ' #' || id, id::text from sessions where market = ${market:sqlstring} order by active desc, id desc)",
+        "definition": "select 'All sessions' as __text, 'all' as __value union all (select strategy || ' #' || id, id::text from sessions where market = ${market:sqlstring} order by active desc, id desc)",
+        "refresh": 1,
+        "sort": 0,
+        "multi": false,
+        "options": [],
+        "current": {
+          "text": "All sessions",
+          "value": "all"
+        }
+      }
+    ]
+  }
 }
